@@ -1,0 +1,16 @@
+{
+  "name": "kinetic-lab",
+  "version": "2.2.0",
+  "private": true,
+  "description": "KINETIC LAB human physics simulator, with the online lobby server",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

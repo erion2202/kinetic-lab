@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>KINETIC LAB - Human Physics Simulator</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="ui">
+  <div id="loading" class="screen show">
+    <div class="logo">KINETIC<b>LAB</b></div>
+    <div class="loadbar"><i id="loadbar"></i></div>
+    <div id="loadtext">Initializing...</div>
+  </div>
+
+  <div id="mainMenu" class="screen">
+    <div class="menu-col">
+      <div class="logo big">KINETIC<b>LAB</b></div>
+      <div class="subtitle">Human Physics Simulator</div>
+      <nav class="menu-nav">
+        <button data-act="play"><span>Start Sandbox</span><small>Open laboratory, one test subject</small></button>
+        <button data-act="worlds"><span>Worlds</span><small>Laboratory, machine world, city, giant staircase</small></button>
+        <button data-act="scenarios"><span>Scenarios</span><small>Pre-built experiments</small></button>
+        <button data-act="settings"><span>Settings</span><small>Graphics, audio, controls</small></button>
+        <button data-act="controls"><span>Controls</span><small>Keys and tools</small></button>
+        <button data-act="quit"><span>Quit</span><small>Exit the simulator</small></button>
+      </nav>
+      <div class="version">v2.2 &middot; Offline build &middot; Blood &amp; wounds can be turned off in Settings</div>
+    </div>
+  </div>
+
+  <div id="panel" class="screen panel-screen">
+    <div class="panel">
+      <div class="panel-head"><h2 id="panelTitle"></h2><button class="close" id="panelClose" title="Back">&times;</button></div>
+      <div class="panel-body" id="panelBody"></div>
+    </div>
+  </div>
+
+  <div id="pauseMenu" class="screen">
+    <div class="pause-box">
+      <h2>PAUSED</h2>
+      <nav class="menu-nav compact">
+        <button data-act="resume"><span>Resume</span></button>
+        <button data-act="restart"><span>Restart Scenario</span></button>
+        <button data-act="worlds"><span>Worlds</span></button>
+        <button data-act="scenarios"><span>Scenarios</span></button>
+        <button data-act="clear"><span>Clear Everything</span></button>
+        <button data-act="settings"><span>Settings</span></button>
+        <button data-act="controls"><span>Controls</span></button>
+        <button data-act="menu"><span>Main Menu</span></button>
+        <button data-act="quit"><span>Quit</span></button>
+      </nav>
+    </div>
+  </div>
+
+  <div id="hud">
+    <div id="crosshair"><i></i><i></i><i></i><i></i><b></b></div>
+    <div id="hitmarker"></div>
+    <div id="info"></div>
+    <div id="fps"></div>
+    <div id="bubbles"></div>
+    <div id="prompt"></div>
+    <div id="toolHint"></div>
+    <div id="toolbar"></div>
+    <div id="inspector" class="hidden">
+      <div class="insp-name" id="inspName"></div>
+      <div class="insp-state" id="inspState"></div>
+      <svg id="inspBody" viewBox="0 0 120 230"></svg>
+      <div class="insp-bars">
+        <label>Consciousness</label><div class="bar"><i id="inspCons"></i></div>
+        <label>Vitality</label><div class="bar"><i id="inspHealth"></i></div>
+        <div id="inspBloodRow"><label>Blood volume <span id="inspBloodTxt"></span></label><div class="bar"><i id="inspBlood"></i></div></div>
+      </div>
+      <div class="insp-wounds" id="inspWounds"></div>
+      <div class="insp-tip">[F] Subject actions</div>
+    </div>
+    <div id="toasts"></div>
+    <div id="help" class="hidden"></div>
+    <div id="slowmo" class="hidden">SLOW MOTION</div>
+  </div>
+
+  <div id="spawnMenu" class="screen overlay-screen">
+    <div class="spawn-box">
+      <div class="spawn-tabs" id="spawnTabs"></div>
+      <div class="spawn-grid" id="spawnGrid"></div>
+      <div class="spawn-foot">Click an item to spawn it in front of you. It also becomes the Toolgun's spawn item (key 0). &middot; [Q] close</div>
+    </div>
+  </div>
+
+  <div id="ctxMenu" class="screen overlay-screen">
+    <div class="ctx-box">
+      <h3 id="ctxTitle">Subject</h3>
+      <div class="ctx-grid" id="ctxGrid"></div>
+      <div class="spawn-foot">[F] or [Esc] close</div>
+    </div>
+  </div>
+
+  <div id="clickResume" class="screen overlay-screen"><div class="click-box">Click to continue</div></div>
+  <div id="quitScreen" class="screen"><div class="click-box">Simulation ended.<br><small>You can close this window now.</small></div></div>
+</div>
+
+<script src="lib/three.js"></script>
+<script src="lib/cannon.js"></script>
+<script src="assets/avatar_male.js"></script>
+<script src="assets/avatar_female.js"></script>
+<script src="assets/avatar_male2.js"></script>
+<script src="assets/avatar_male3.js"></script>
+<script src="assets/avatar_female2.js"></script>
+<script src="assets/avatar_female3.js"></script>
+<script src="src/util.js"></script>
+<script src="src/textures.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/fastphys.js"></script>
+<script src="src/physics.js"></script>
+<script src="src/post.js"></script>
+<script src="src/effects.js"></script>
+<script src="src/kit.js"></script>
+<script src="src/blood.js"></script>
+<script src="src/gore.js"></script>
+<script src="src/slice.js"></script>
+<script src="src/wounds.js"></script>
+<script src="src/humanMesh.js"></script>
+<script src="src/anatomy.js"></script>
+<script src="src/avatar.js"></script>
+<script src="src/gait.js"></script>
+<script src="src/crawl.js"></script>
+<script src="src/voice_m.js"></script>
+<script src="src/voice_f.js"></script>
+<script src="src/talk.js"></script>
+<script src="src/human.js"></script>
+<script src="src/props.js"></script>
+<script src="src/objects.js"></script>
+<script src="src/environment.js"></script>
+<script src="src/machines.js"></script>
+<script src="src/worlds.js"></script>
+<script src="src/car.js"></script>
+<script src="src/city.js"></script>
+<script src="src/crowd.js"></script>
+<script src="src/hands.js"></script>
+<script src="src/sword.js"></script>
+<script src="src/tools.js"></script>
+<script src="src/weapons.js"></script>
+<script src="src/costume.js"></script>
+<script src="src/admin.js"></script>
+<script src="src/player.js"></script>
+<script src="src/ui.js"></script>
+<script src="src/net.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>

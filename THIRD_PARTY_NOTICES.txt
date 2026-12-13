@@ -1,0 +1,61 @@
+KINETIC LAB uses the following open-source libraries and assets.
+
+The two libraries in game/lib were converted from ES modules to plain scripts
+so the game runs offline from file://. Their code is otherwise unchanged.
+
+The six test-subject bodies in game/assets are from the Microsoft Rocketbox
+avatar library: avatar_male.js = Male_Adult_01, avatar_male2.js =
+Male_Adult_10, avatar_male3.js = Male_Adult_12, avatar_female.js =
+Female_Adult_01, avatar_female2.js = Female_Adult_03, avatar_female3.js =
+Female_Adult_08. They were converted from FBX: textures resized and re-encoded (JPEG
+and PNG), a selection of facial shapes kept, and everything packed into
+scripts. At load time the game re-poses them to a standing rest pose and maps
+their skeletons onto its ragdoll.
+
+-------------------------------------------------------------------------------
+Microsoft Rocketbox avatar library (game/assets/avatar_*.js)
+https://github.com/microsoft/Microsoft-Rocketbox
+Copyright (c) 2020 Microsoft
+License: MIT
+Research use: the library's authors ask that research using it cite
+M. Gonzalez-Franco et al., "The Rocketbox Library and the Utility of Freely
+Available Rigged Avatars", Frontiers in Virtual Reality, 2020,
+doi:10.3389/frvir.2020.561558.
+
+three.js r160 (game/lib/three.js)
+https://threejs.org
+Copyright 2010-2023 Three.js Authors
+License: MIT
+
+cannon-es 0.20.0 (game/lib/cannon.js)
+https://github.com/pmndrs/cannon-es
+Copyright (c) 2015 cannon.js Authors
+License: MIT
+-------------------------------------------------------------------------------
+
+The MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+
+Voices
+------
+The spoken lines (game/src/voice_m.js, voice_f.js) were generated with ElevenLabs
+(https://elevenlabs.io) on a free plan. Check the ElevenLabs terms before sharing or
+selling the game: credit to elevenlabs.io and non-commercial use may be required.
