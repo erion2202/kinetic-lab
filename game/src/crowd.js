@@ -54,7 +54,7 @@ const Crowd = {
     if (!r.cross && !r.q.length) { r.look = (r.look || rand(0.5, 2)) - dt; if (r.look <= 0) { r.look = 1.2; const s = this.shops.find(s => Math.hypot(s.out[0] - p.x, s.out[1] - p.z) < 3.2); if (s && r.last !== s) { r.last = s; if (Math.random() < 0.35) { const spot = pick(s.spots); r.q = [[s.out[0], s.out[1]], [s.in[0], s.in[1]], [spot[0], spot[1], rand(5, 14)], [s.in[0], s.in[1]], [s.out[0], s.out[1]]]; } } } }
   },
   next(h) { const r = h.route, N = this.net.nodes, l = r.to.e.filter(e => N[e.to] !== r.from), e = pick(l.length ? l : r.to.e); r.from = r.to; r.to = N[e.to]; r.cross = e.cross || null; r.going = false; r.still = 0; if (r.cross) r.off = clamp(r.off, -0.6, 0.6); },
-  resume(h) { const p = h.pelvis.position, N = this.net.nodes; let b = N[0], bd = 1e9; for (const n of N) { const d = Math.hypot(n.x - p.x, n.z - p.z); if (d < bd) { bd = d; b = n; } } if (h.route) { h.route.q = []; h.route.from = h.route.to; h.route.to = b; h.route.cross = null; h.route.still = 0; } },
+  resume(h) { if (!this.net || !this.net.nodes || !h.route) return; const p = h.pelvis.position, N = this.net.nodes; let b = N[0], bd = 1e9; for (const n of N) { const d = Math.hypot(n.x - p.x, n.z - p.z); if (d < bd) { bd = d; b = n; } } if (h.route) { h.route.q = []; h.route.from = h.route.to; h.route.to = b; h.route.cross = null; h.route.still = 0; } },
 
   // gunfire, explosions, someone run over: people nearby run, a few duck
   scare(p, r) {

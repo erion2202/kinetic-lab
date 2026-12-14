@@ -7,7 +7,7 @@
 //   host's positions; blood, cuts and sounds are replayed from the host.
 // ---------------------------------------------------------------------------
 const NET_URL = 'wss://kinetic-lab-b3za.onrender.com/ws';
-const NET_HZ = 15, NET_LOCAL = ['blade', 'fists', 'bat', 'sledge', 'sword', 'longsword', 'axe'];
+const NET_HZ = 15, NET_LOCAL = ['flamethrower', 'blade', 'fists', 'bat', 'sledge', 'sword', 'longsword', 'axe'];
 
 // a stand-in for the server inside this browser, for testing (?mock)
 class MockSock {
@@ -183,7 +183,7 @@ const Net = {
     }
     return { t: 'snap', H, P, f: [G.gravityOn ? 1 : 0, G.timeScale, G.physicsFrozen ? 1 : 0] };
   },
-  stat() { const S = []; for (const h of G.humans) if (h.nid && this.known.has(h.nid)) S.push([h.nid, h.state, Math.round(h.vitality), Math.round(h.consciousness), Math.round(h.pain), h.statusText(), PART_NAMES.map(n => Math.round(h.cond[n]))]); return { t: 'stat', S }; },
+  stat() { const S = []; for (const h of G.humans) if (h.nid && this.known.has(h.nid)) S.push([h.nid, h.state, Math.round(h.vitality), Math.round(h.consciousness), Math.round(h.pain), h.statusText(), PART_NAMES.map(n => Math.round(h.cond[n])), h.fire ? +h.fire.k.toFixed(2) : 0, +(h.char || 0).toFixed(3)]); return { t: 'stat', S }; },
   sendFull(r) { this.announce(); for (const o of this.known.values()) this.relay(this.addMsg(o), r.id); this.relay(this.snap(true), r.id); this.relay(this.stat(), r.id); },
 
   // ------------------------------------------------------------ guest: the copy of the host's world
@@ -217,13 +217,13 @@ const Net = {
     for (const l of [d.H, d.P]) for (const e of l) { const o = this.ents.get(e[0]); if (!o || o.removed) continue; const bl = this.bodiesOf(o), n = Math.min(bl.length, (e.length - 1) / 7); for (let i = 0; i < n; i++) put(bl[i], e, 1 + i * 7); }
     const f = d.f; this.allow++; try { if (!!f[0] !== G.gravityOn) Game.setGravity(!!f[0], true); if (f[1] !== G.timeScale) Game.setSlowmo(f[1] < 1, true); } finally { this.allow--; }
   },
-  applyStat(d) { for (const s of d.S) { const h = this.ents.get(s[0]); if (!h || h.removed) continue; h.state = s[1]; h.vitality = s[2]; h.consciousness = s[3]; h.pain = s[4]; h.netStatus = s[5]; PART_NAMES.forEach((n, i) => { h.cond[n] = s[6][i]; }); } },
+  applyStat(d) { for (const s of d.S) { const h = this.ents.get(s[0]); if (!h || h.removed) continue; h.state = s[1]; h.vitality = s[2]; h.consciousness = s[3]; h.pain = s[4]; h.netStatus = s[5]; PART_NAMES.forEach((n, i) => { h.cond[n] = s[6][i]; }); h.fire = s[7] ? { k: s[7], t: 9 } : null; h.char = s[8] || 0; } },
 
   // ------------------------------------------------------------ every frame
   frame(dt, rdt) {
     this.t += rdt;
     if (this.sock && this.room && G.state === 'playing' && this.t - this.poseT > 1 / NET_HZ) {
-      this.poseT = this.t; const P = G.player, b = P.body.position; const q = { t: 'pose', p: [+b.x.toFixed(3), +b.y.toFixed(3), +b.z.toFixed(3)], y: +P.yaw.toFixed(3), pi: +P.pitch.toFixed(3), c: P.crouch > 0.5 ? 1 : 0, tl: P.tool.id, r: G.input.keys.KeyR ? 1 : 0, a: P.tool.aimOn ? 1 : 0 };
+      this.poseT = this.t; const P = G.player, b = P.body.position; const q = { t: 'pose', p: [+b.x.toFixed(3), +b.y.toFixed(3), +b.z.toFixed(3)], y: +P.yaw.toFixed(3), pi: +P.pitch.toFixed(3), c: P.crouch > 0.5 ? 1 : 0, tl: P.tool.id, r: G.input.keys.KeyR ? 1 : 0, a: P.tool.aimOn ? 1 : 0, f: P.tool.trigger ? 1 : 0 };
       this.relay(q); if (this.rot) { this.ev('rot', this.rot); this.rot = null; }
     }
     if (this.role === 'host') {
@@ -250,6 +250,7 @@ const Net = {
     const q = a.pose, same = this.role === 'host' ? (this.remotes.get(a.id) || {}).ready : this.ready; a.g.visible = !!(q && same && (G.state === 'playing' || G.state === 'paused'));
     if (!q) return; const k = 1 - Math.exp(-rdt * 14); if (!a.seen) { a.p.set(q.p[0], q.p[1], q.p[2]); a.y = q.y; a.seen = true; }
     a.p.x += (q.p[0] - a.p.x) * k; a.p.y += (q.p[1] - a.p.y) * k; a.p.z += (q.p[2] - a.p.z) * k; a.y += angleWrap(q.y - a.y) * k; a.g.position.copy(a.p); a.g.position.y -= q.c ? 0.3 : 0; a.g.rotation.y = a.y;
+    if (q.f && q.tl === 'flamethrower' && a.g.visible && this.role !== 'host') { const d = new V3(0, 0, -1).applyEuler(new THREE.Euler(q.pi, a.y, 0, 'YXZ')); Fire.stream(a.p.clone().add(new V3(0, 0.45, 0)).addScaledVector(d, 0.8), d, rdt); }
   },
   dropAvatar(id) { const a = this.avatars.get(id); if (!a) return; G.scene.remove(a.g); a.g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); this.avatars.delete(id); },
 
@@ -311,6 +312,7 @@ const Net = {
     this.hook(Slice, 'swing', 'Slice.swing', { bc: true, block: () => ({ cut: false }) });
     this.hook(Human.prototype, 'heal', 'Human.heal', { bc: true, proto: true, block: () => undefined });
     this.hook(Human.prototype, 'onCollide', 'Human.onCollide', G1); this.hook(Prop.prototype, 'onCollide', 'Prop.onCollide', G1);
+    for (const n of ['ignite', 'spot', 'splash']) this.hook(Fire, n, 'Fire.' + n, { bc: true, block: () => undefined });
     this.hook(Voice, 'cry', 'Voice.cry', { bc: true, block: () => undefined });
     const st = Human.prototype.statusText; Human.prototype.statusText = function () { return N.guest && this.netStatus ? this.netStatus : st.call(this); };
     // speech

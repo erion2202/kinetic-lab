@@ -163,7 +163,7 @@ const Game = {
     await step(78, 'Preparing tools');
     this.pipe = new Pipeline(r);
     new Player();
-    UI.init(); Net.init();
+    UI.init(); Fire.init(); Net.init();
 
     await step(84, 'Compiling shaders');
     this.applySettings(true);
@@ -421,7 +421,7 @@ const Game = {
       for (const m of G.machines) if (m.update) m.update(simDt);
       Debris.update(simDt);
       if (!Net.guest) { Admin.update(simDt); Crowd.update(simDt); Talk.update(simDt); } Cars.update(simDt);
-      Blood.update(simDt);
+      Blood.update(simDt); Fire.update(simDt);
     }
     if (simDt <= 0) Motor.hush();
     Net.frame(dt, rdt);

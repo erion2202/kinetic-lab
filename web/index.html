@@ -28,7 +28,7 @@
         <button data-act="controls"><span>Controls</span><small>Keys and tools</small></button>
         <button data-act="quit"><span>Quit</span><small>Exit the simulator</small></button>
       </nav>
-      <div class="version">v2.2 &middot; Web build &middot; Blood &amp; wounds can be turned off in Settings</div>
+      <div class="version">v2.3 &middot; Web build &middot; Blood &amp; wounds can be turned off in Settings</div>
     </div>
   </div>
 
@@ -112,7 +112,7 @@ try {
   ]);
   window.THREE = Object.assign({}, T);
   window.CANNON = Object.assign({}, C);
-  for (const f of ['assets/avatar_male', 'assets/avatar_female', 'assets/avatar_male2', 'assets/avatar_male3', 'assets/avatar_female2', 'assets/avatar_female3', 'src/util', 'src/textures', 'src/audio', 'src/fastphys', 'src/physics', 'src/post', 'src/effects', 'src/kit', 'src/blood', 'src/gore', 'src/slice', 'src/wounds', 'src/humanMesh', 'src/anatomy', 'src/avatar', 'src/gait', 'src/crawl', 'src/voice_m', 'src/voice_f', 'src/talk', 'src/human', 'src/props', 'src/objects', 'src/environment', 'src/machines', 'src/worlds', 'src/car', 'src/city', 'src/crowd', 'src/hands', 'src/sword', 'src/tools', 'src/weapons', 'src/costume', 'src/admin', 'src/player', 'src/ui', 'src/net', 'src/main']) {
+  for (const f of ['assets/avatar_male', 'assets/avatar_female', 'assets/avatar_male2', 'assets/avatar_male3', 'assets/avatar_female2', 'assets/avatar_female3', 'src/util', 'src/textures', 'src/audio', 'src/fastphys', 'src/physics', 'src/post', 'src/effects', 'src/kit', 'src/blood', 'src/gore', 'src/slice', 'src/wounds', 'src/humanMesh', 'src/anatomy', 'src/avatar', 'src/gait', 'src/crawl', 'src/voice_m', 'src/voice_f', 'src/talk', 'src/human', 'src/props', 'src/objects', 'src/environment', 'src/machines', 'src/worlds', 'src/car', 'src/city', 'src/crowd', 'src/hands', 'src/sword', 'src/tools', 'src/weapons', 'src/fire', 'src/costume', 'src/admin', 'src/player', 'src/ui', 'src/net', 'src/main']) {
     const s = document.createElement('script'); s.src = f + '.js'; s.async = false; document.body.appendChild(s);
   }
 } catch (e) {

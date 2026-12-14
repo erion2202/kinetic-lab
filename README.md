@@ -123,6 +123,9 @@ A world is built the first time you open it, which takes a few seconds.
   of this off under **Settings > Simulation > Dismemberment**, or change how much
   blood there is with **Gore amount** (Realistic, Heavy or Extreme).
 - **People differ** in height, build and the colour of their clothes.
+- **Fire**: the Molotov (key 7) and the Flamethrower (key 8). People on fire run
+  screaming or drop and roll, their skin and clothes char, and a long burn kills.
+  Wood, cardboard and cloth catch fire and spread it; explosives cook off.
 - **Online play**: Main menu > Play Online. Type a name, go online, and invite
   anyone in the list. The one who invites hosts the world on their computer; up to
   4 players. Runs through the small server in `server/` (see "Online server").
