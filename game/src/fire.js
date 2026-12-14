@@ -26,8 +26,9 @@ const Fire = {
     const h = new V3(v.x, 0, v.z); const sp = h.length(); if (sp > 0.01) h.divideScalar(sp);
     this.spot(floor, 1.35, rand(12, 16)); for (let i = 0; i < 5; i++) { const q = floor.clone().addScaledVector(h, rand(0.4, 1.8)).add(new V3(rand(-0.7, 0.7), 0, rand(-0.7, 0.7))), f = Phys.raycast(q.clone().add(new V3(0, 0.6, 0)), q.clone().add(new V3(0, -2, 0)), GROUP.STATIC | GROUP.PROP); if (f) this.spot(f.point, rand(0.45, 0.8), rand(6, 11)); }
     if (down) FX.decal(down.point, down.normal, 3.2, 'scorch');
-    for (let i = 0; i < 70; i++) { const d = FX.randDir(new V3(0, 0.8, 0), 1, new V3()).multiplyScalar(rand(1.5, 5)).addScaledVector(h, sp * 0.15); FX.add.emit(floor.clone().add(new V3(0, 0.15, 0)), d, rand(0.25, 0.7), rand(0.25, 0.5), rand(0.7, 1.3), [14, 6, 1.6], [2, 0.4, 0.05], 1, 3, -2, false); }
-    FX.sparks(p, new V3(0, 1, 0), 14, 5, [6, 6, 6]); FX.pointLight(floor.clone().add(new V3(0, 0.6, 0)), 0xff8030, 140, 0.8, 18); SFX.impact(p, 0.9, 'glass'); SFX.whoosh(p, 0.9, 0.7); Crowd.scare(floor, 14); FX.addShake(0.15);
+    const near = clamp(floor.distanceTo(G.camera.position) / 4, 0.35, 1); // close to the eyes: smaller, so the screen does not fill up
+    for (let i = 0; i < 40; i++) { const d = FX.randDir(new V3(0, 0.8, 0), 1, new V3()).multiplyScalar(rand(1.5, 5)).addScaledVector(h, sp * 0.15); FX.add.emit(floor.clone().add(new V3(0, 0.15, 0)), d, rand(0.25, 0.6), rand(0.2, 0.4) * near, rand(0.5, 1.0) * near, [14, 6, 1.6], [2, 0.4, 0.05], 1, 3, -2, false); }
+    FX.sparks(p, new V3(0, 1, 0), 14, 5, [6, 6, 6]); FX.pointLight(floor.clone().add(new V3(0, 0.6, 0)), 0xff8030, 140 * near, 0.8, 18); SFX.impact(p, 0.9, 'glass'); SFX.whoosh(p, 0.9, 0.7); Crowd.scare(floor, 14); FX.addShake(0.15);
   },
   extinguish(h) { h.fire = null; h.fireRoll = 0; if (h.modeWas) { h.mode = h.modeWas; h.modeWas = null; h.fleeT = 0; } },
 
@@ -107,10 +108,10 @@ const Fire = {
 // ---------------------------------------------------------------- the bottle
 PROP_DEFS.molotov = { name: 'Molotov Cocktail', cat: 'Explosives', desc: 'Bursts into flames when it breaks', mass: 0.8, hh: 0.13, sound: 'glass', molotov: true, damping: 0.05, fuel: 0,
   make() {
-    const g = new THREE.Group(), gl = new THREE.MeshPhysicalMaterial({ color: 0x6a8a3a, roughness: 0.08, transmission: 0.55, thickness: 0.02, transparent: true, opacity: 0.85 }), liq = new THREE.MeshStandardMaterial({ color: 0xb07a20, roughness: 0.2, transparent: true, opacity: 0.8 });
+    const g = new THREE.Group(), gl = GM.g('molGlass', () => new THREE.MeshStandardMaterial({ color: 0x5f7f33, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.72 })), liq = GM.g('molFuel', () => new THREE.MeshStandardMaterial({ color: 0xb07a20, roughness: 0.2 }));
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.16, 16), gl), fuel = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.1, 14), liq); fuel.position.y = -0.025;
     const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.036, 0.05, 14), gl); sh.position.y = 0.105; const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.05, 12), gl); neck.position.y = 0.155;
-    const rag = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.07, 0.025), new THREE.MeshStandardMaterial({ color: 0xd8cfb8, roughness: 0.95 })); rag.position.set(0.006, 0.19, 0); rag.rotation.z = 0.3;
+    const rag = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.07, 0.025), GM.g('molRag', () => new THREE.MeshStandardMaterial({ color: 0xd8cfb8, roughness: 0.95 }))); rag.position.set(0.006, 0.19, 0); rag.rotation.z = 0.3;
     g.add(body, fuel, sh, neck, rag); g.userData.rag = rag;
     return { shapes: [{ shape: new CANNON.Cylinder(0.038, 0.038, 0.24, 10), offset: new CV3(0, 0.03, 0) }], mesh: g };
   } };
