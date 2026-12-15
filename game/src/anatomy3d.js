@@ -8,7 +8,7 @@
 const AN_MAT = {};
 function anMats() {
   if (AN_MAT.bone) return AN_MAT; const m = (c, r, e) => new THREE.MeshStandardMaterial({ color: c, roughness: r, emissive: e || 0x000000 });
-  Object.assign(AN_MAT, { bone: m(0xe2d5bb, 0.55), lung: m(0xc9707a, 0.6), heart: m(0x7c1612, 0.4, 0x1a0000), liver: m(0x5c1a12, 0.35), stomach: m(0xc8877c, 0.5), gut: m(0xd0948a, 0.45), kidney: m(0x6e2018, 0.4) });
+  Object.assign(AN_MAT, { boneV: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), organV: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.3, clearcoat: 0.85, clearcoatRoughness: 0.18, sheen: 0.3, sheenColor: new THREE.Color(0.9, 0.5, 0.5) }), bone: m(0xe2d5bb, 0.55), lung: m(0xc9707a, 0.6), heart: m(0x7c1612, 0.4, 0x1a0000), liver: m(0x5c1a12, 0.35), stomach: m(0xc8877c, 0.5), gut: m(0xd0948a, 0.45), kidney: m(0x6e2018, 0.4) });
   return AN_MAT;
 }
 // organs in the space of their body part (person faces +Z, left is +X); r: half sizes, for hits too
@@ -24,50 +24,12 @@ const Anatomy = {
   xray: false,
   // ------------------------------------------------------------ the 3D bones and organs, hung on the body's bones
   build(h) {
-    if (h.anat || !h.vis || h.isDummy) return h.anat; const M = anMats(), def = h.def, P = def.parts, J = {}; def.joints.forEach(j => J[j.name] = j.pos);
-    const groups = {}, put = (part, mesh, at) => { const g = groups[part] || (groups[part] = new THREE.Group()); mesh.position.copy(at).sub(P[part].pos); g.add(mesh); return mesh; };
-    const rod = (part, a, b, r, mat) => { const d = b.clone().sub(a), m = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.9, r, d.length(), 10), mat); m.quaternion.setFromUnitVectors(_anUp, d.clone().normalize()); return put(part, m, a.clone().add(b).multiplyScalar(0.5)); };
-    const blob = (part, at, r, mat) => { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), mat); m.scale.set(r[0], r[1], r[2]); return put(part, m, at); };
-    // skull and jaw (the head is a closed shape: nothing inside it is drawn)
-    const hs = P.head.shapes[0], hc = P.head.pos.clone().add(new V3(hs.o[0], hs.o[1], hs.o[2])); blob('head', hc, [hs.r * 0.9, hs.r * 1.0, hs.r * 1.02], M.bone);
-    const jaw = new THREE.Mesh(new THREE.TorusGeometry(hs.r * 0.55, 0.009, 6, 16, Math.PI), M.bone); jaw.rotation.set(Math.PI / 2, 0, 0); put('head', jaw, hc.clone().add(new V3(0, -hs.r * 0.62, hs.r * 0.25)));
-    // the spine, from the tailbone to the skull
-    const back = (n) => -P[n].shapes[0].h[2] * 0.55, y0 = P.pelvis.pos.y - 0.06, y1 = J.neck.y + 0.03;
-    for (let y = y0; y < y1; y += 0.026) { const part = y < J.spine1.y ? 'pelvis' : y < J.spine2.y ? 'abdomen' : y < J.neck.y ? 'chest' : 'head', z = part === 'head' ? -0.02 : back(part === 'head' ? 'chest' : part); const v = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.019, 10), M.bone); put(part, v, new V3(0, y, z)); const sp = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.012, 0.02), M.bone); put(part, sp, new V3(0, y, z - 0.02)); }
-    // ribs and breastbone
-    const ch = P.chest.shapes[0].h, cp = P.chest.pos;
-    for (let i = 0; i < 10; i++) { const y = cp.y + ch[1] * 0.75 - i * ch[1] * 0.15, k = 1 - Math.abs(i - 4) * 0.05, rib = new THREE.Mesh(new THREE.TorusGeometry(ch[0] * 0.86 * k, 0.0055, 5, 22, Math.PI * 1.72), M.bone); rib.scale.set(1, ch[2] / ch[0] * 1.05, 1); rib.rotation.set(Math.PI / 2, 0, Math.PI / 2 + Math.PI * 0.14); put('chest', rib, new V3(0, y - (i > 6 ? (i - 6) * 0.004 : 0), -0.005)); }
-    put('chest', new THREE.Mesh(new THREE.BoxGeometry(0.03, ch[1] * 1.3, 0.012), M.bone), new V3(0, cp.y + ch[1] * 0.1, cp.z + ch[2] * 0.82));
-    for (const s of [1, -1]) { const L = s > 0 ? 'L' : 'R', sh = J['shoulder' + L]; rod('chest', new V3(0.02 * s, sh.y - 0.01, ch[2] * 0.75), sh.clone().add(new V3(-0.01 * s, 0, 0.02)), 0.007, M.bone); const sb = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.1, 0.01), M.bone); sb.rotation.y = 0.35 * s; put('chest', sb, new V3(sh.x * 0.55, sh.y - 0.07, -ch[2] * 0.85)); }
-    // pelvis
-    const pp = P.pelvis.pos, ph = P.pelvis.shapes[0].h; for (const s of [1, -1]) { const w = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.09, 0.11), M.bone); w.rotation.set(0.25, 0.5 * s, 0.35 * s); put('pelvis', w, new V3(ph[0] * 0.62 * s, pp.y + 0.03, -0.01)); }
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(ph[0] * 0.5, 0.01, 6, 18), M.bone); ring.rotation.x = Math.PI / 2 - 0.4; put('pelvis', ring, new V3(0, pp.y - 0.04, 0.01));
-    // arms and legs
-    for (const L of ['L', 'R']) {
-      const s = L === 'L' ? 1 : -1;
-      rod('upperArm' + L, J['shoulder' + L], J['elbow' + L], 0.0115, M.bone);
-      rod('foreArm' + L, J['elbow' + L].clone().add(new V3(0.008 * s, 0, 0)), J['wrist' + L].clone().add(new V3(0.01 * s, 0, 0)), 0.0075, M.bone); rod('foreArm' + L, J['elbow' + L].clone().add(new V3(-0.006 * s, 0, 0)), J['wrist' + L].clone().add(new V3(-0.008 * s, 0, 0)), 0.006, M.bone);
-      const hp = P['hand' + L].pos; for (let f = 0; f < 4; f++) rod('hand' + L, new V3(hp.x, hp.y + 0.04, hp.z - 0.025 + f * 0.017), new V3(hp.x, hp.y - 0.07, hp.z - 0.025 + f * 0.017), 0.0045, M.bone);
-      rod('thigh' + L, J['hip' + L].clone().add(new V3(0.025 * s, 0, 0)), J['knee' + L], 0.015, M.bone);
-      rod('shin' + L, J['knee' + L], J['ankle' + L], 0.012, M.bone); rod('shin' + L, J['knee' + L].clone().add(new V3(0.022 * s, -0.03, -0.01)), J['ankle' + L].clone().add(new V3(0.02 * s, 0.01, -0.01)), 0.006, M.bone);
-      const fp = P['foot' + L].pos; for (let t = 0; t < 4; t++) rod('foot' + L, new V3(fp.x - 0.03 + t * 0.02, fp.y + 0.01, fp.z - 0.08), new V3(fp.x - 0.03 + t * 0.02, fp.y - 0.01, fp.z + 0.11), 0.005, M.bone);
-    }
-    // organs
-    const O = anOrgans(def);
-    for (const part of ['chest', 'abdomen']) for (const o of O[part]) {
-      const at = P[part].pos.clone().add(new V3(...o.at));
-      if (o.k === 'gut') { // coils of intestine
-        const pts = []; for (let i = 0; i < 90; i++) { const t = i / 89, a = t * Math.PI * 9; pts.push(new V3(Math.cos(a) * o.r[0] * (0.55 + 0.35 * Math.sin(t * 7)), (t - 0.5) * o.r[1] * 1.6, Math.sin(a) * o.r[2] * 0.7)); }
-        const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 200, 0.013, 8), M.gut); put(part, m, at);
-      } else blob(part, at, o.r, M[o.k]);
-    }
-    for (const g of Object.values(groups)) g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.renderOrder = 1; } });
-    // hang them on the body's bones (bind space = bone space at rest)
-    for (const [part, g] of Object.entries(groups)) { const b = h.vis.bones[BI[part]]; if (b) b.add(g); }
-    h.anat = { groups, organs: O }; this.show(h, this.xray); return h.anat;
-  },
+    if (h.anat || !h.vis || h.isDummy) return h.anat; const M = anMats(), geo = anBuildBody(h), groups = {};
+    for (const [part, g] of Object.entries(geo)) { const grp = new THREE.Group(); if (g.bone) grp.add(new THREE.Mesh(g.bone, M.boneV)); if (g.organ) grp.add(new THREE.Mesh(g.organ, M.organV)); grp.traverse(o => { if (o.isMesh) { o.castShadow = false; o.renderOrder = 1; o.frustumCulled = false; } }); groups[part] = grp; const b = h.vis.bones[BI[part]]; if (b) b.add(grp); }
+    h.anat = { groups, organs: anOrgans(h.def) }; this.show(h, this.xray); return h.anat;
+  },  queue: [],
   show(h, on) {
-    if (!h.vis || h.isDummy) return; if (on) this.build(h); if (h.anat) for (const g of Object.values(h.anat.groups)) g.visible = on;
+    if (!h.vis || h.isDummy) return; if (on && !h.anat) { if (!this.queue.includes(h)) this.queue.push(h); } if (h.anat) for (const g of Object.values(h.anat.groups)) g.visible = on;
     for (const m of h.vis.mats || []) { if (on) { if (!m.userData.xr) m.userData.xr = { t: m.transparent, o: m.opacity, d: m.depthWrite }; m.transparent = true; m.opacity = 0.16; m.depthWrite = false; } else if (m.userData.xr) { const x = m.userData.xr; m.transparent = x.t; m.opacity = x.o; m.depthWrite = x.d; m.userData.xr = null; } m.needsUpdate = true; }
     h.vis.mesh.renderOrder = on ? 2 : 0;
   },
@@ -112,17 +74,16 @@ const Anatomy = {
   init() {
     // organs as loose objects
     const M = anMats(), organ = (name, mass, make) => ({ name, cat: 'Organs', desc: 'Human organ', mass, hh: 0.05, sound: 'mat', fuel: 0, hidden: true, damping: 0.25, make });
-    PROP_DEFS.organGut = organ('Intestines', 0.9, () => { const pts = []; for (let i = 0; i < 40; i++) { const t = i / 39, a = t * Math.PI * 5; pts.push(new V3(Math.cos(a) * 0.07 * (1 - t * 0.4), Math.sin(t * 9) * 0.02, Math.sin(a) * 0.06)); } const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 100, 0.014, 8), M.gut); m.castShadow = true; return { shapes: [{ shape: new CANNON.Sphere(0.06) }], mesh: m }; });
-    const egg = (mat, r) => () => { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), mat); m.scale.set(r[0], r[1], r[2]); m.castShadow = true; return { shapes: [{ shape: new CANNON.Sphere(Math.min(r[0], r[1], r[2]) * 1.1) }], mesh: m }; };
-    PROP_DEFS.organLiver = organ('Liver', 1.5, egg(M.liver, [0.1, 0.045, 0.07])); PROP_DEFS.organStomach = organ('Stomach', 0.5, egg(M.stomach, [0.07, 0.045, 0.05]));
-    PROP_DEFS.organLung = organ('Lung', 0.6, egg(M.lung, [0.06, 0.1, 0.055])); PROP_DEFS.organHeart = organ('Heart', 0.3, egg(M.heart, [0.045, 0.055, 0.042]));
+    const real = (kind, r) => () => ({ shapes: [{ shape: new CANNON.Sphere(r) }], mesh: anOrganMesh(kind) });
+    PROP_DEFS.organGut = organ('Intestines', 0.9, real('gut', 0.055)); PROP_DEFS.organLiver = organ('Liver', 1.5, real('liver', 0.05)); PROP_DEFS.organStomach = organ('Stomach', 0.5, real('stomach', 0.04));
+    PROP_DEFS.organLung = organ('Lung', 0.6, real('lung', 0.055)); PROP_DEFS.organHeart = organ('Heart', 0.3, real('heart', 0.045));
     // bullets and blades: which organ was hit
     const ah = window.applyHit; window.applyHit = function (hit, dir, impulse, damage, kind) { const r = ah.apply(this, arguments); const u = hit.body.ud || {}; if (u.type === 'human' && (kind === 'bullet' || kind === 'blade') && /^(chest|abdomen)$/.test(String(u.part))) Anatomy.organHit(u.human, u.part, hit.point, kind, dir); return r; };
     // healing undoes it all; status text says what happened
     const heal = Human.prototype.heal; Human.prototype.heal = function () { this.heartT = 0; this.lungT = 0; this.spineHit = false; this.organNote = null; this._spillDone = false; this._spilt = null; if (this.slain === 'Deceased - shot through the heart') this.slain = null; return heal.apply(this, arguments); };
     const st = Human.prototype.statusText; Human.prototype.statusText = function () { const s = st.call(this); return this.organNote && !this.slain && (this.state !== 'active' || this.organNote.startsWith('Lung')) ? this.organNote : s; };
     // new people while X-ray is on
-    const sv = Human.prototype.syncVisual; Human.prototype.syncVisual = function (a) { if (Anatomy.xray && !this.anat && !this.isDummy) Anatomy.show(this, true); return sv.call(this, a); };
+    const sv = Human.prototype.syncVisual; Human.prototype.syncVisual = function (a) { if (Anatomy.queue.length && Anatomy._qT !== G.realTime) { Anatomy._qT = G.realTime; while (Anatomy.queue.length) { const q = Anatomy.queue.shift(); if (q.removed || q.anat) continue; Anatomy.build(q); break; } } if (Anatomy.xray && !this.anat && !this.isDummy && !Anatomy.queue.includes(this)) Anatomy.show(this, true); return sv.call(this, a); };
     window.addEventListener('keydown', e => { if (e.code === 'KeyJ' && !e.repeat && G.state === 'playing' && !UI.overlay) Anatomy.toggle(); });
   },
 };
