@@ -646,6 +646,7 @@ const Slice = {
     if (pl.torn) for (const c of caps) if (c.area > 4e-4) for (const s of [1, 0]) Wounds.shred(h, S, c, pl, s, rim, pr);
     const r = this.consequences(h, S, caps, pl, T, made, resolve);
     for (const nd of T.keys()) nd.alt = null;
+    try { this.boneEnds(h, S, caps, pl, n, SI, off); } catch (e) { console.warn('bone ends', e); }
     return r;
   },
 
@@ -858,3 +859,46 @@ const Slice = {
     render(); mesh.geometry = g0; mesh.material = m0; g.dispose(); this._warm = mat; // kept, so the compiled program stays
   },
 };
+
+// ---------------------------------------------------------------- cut limbs: the bone stands out of the stump
+// Cut muscle pulls back, the bone does not: on an arm or leg a short, jagged end of bone sticks out of both
+// sides of the cut. It rides on the piece like anything stuck to it and goes away when the person is healed.
+const SL_BONE_R = { upperArm: 0.0115, foreArm: 0.0085, thigh: 0.0145, shin: 0.0125 };
+let _slBoneMat = null, _slMarrowMat = null;
+Slice.boneEnds = function (h, S, caps, pl, n, SI, off) {
+  if (!Gore.enabled) return; S.stubs = S.stubs || [];
+  if (!_slBoneMat) { _slBoneMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.45, clearcoat: 0.4, clearcoatRoughness: 0.4, side: THREE.DoubleSide }); _slMarrowMat = new THREE.MeshStandardMaterial({ color: 0x6a140d, roughness: 0.55, emissive: 0x1a0302 }); }
+  for (const c of caps) {
+    const R0 = SL_BONE_R[c.rg]; if (!R0 || c.spread < R0 * 1.8) continue; const R = R0 * (h.P.female ? 0.9 : 1) * clamp(c.spread / 0.05, 0.75, 1.15);
+    const at = pl.p.clone().addScaledVector(pl.x, c.ax.x).addScaledVector(pl.y, c.ax.y);
+    for (const s of [1, 0]) {
+      const k = c.base[s]; if (k === undefined) continue; const nd = S.bones[SI[(off + k) * 4]]; if (!nd || !nd.body) continue;
+      const dir = n.clone().multiplyScalar(s ? -1 : 1).normalize(), len = rand(0.012, 0.026), m = slBoneEnd(R, len);
+      const q = new Q4().setFromUnitVectors(new V3(0, 1, 0), dir).multiply(new Q4().setFromAxisAngle(new V3(0, 1, 0), rand(0, 6.28)));
+      const st = new Sticker('bone', m, nd.body, at.clone().addScaledVector(dir, -0.004), q); S.stubs.push(st);
+    }
+  }
+};
+function slBoneEnd(R, len) {
+  const g = new THREE.CylinderGeometry(R * 0.95, R * 1.04, len, 14, 3, true); g.translate(0, len / 2, 0); const P = g.attributes.position, col = new Float32Array(P.count * 3), red = new THREE.Color('#9a3a30'), ivory = new THREE.Color('#e4d8bf'), t = new THREE.Color();
+  for (let i = 0; i < P.count; i++) {
+    const y = P.getY(i), a = Math.atan2(P.getZ(i), P.getX(i)); if (y > len * 0.99) P.setY(i, len * (0.72 + 0.28 * Math.abs(Math.sin(a * 2.5 + R * 400))) + rand(-0.12, 0.08) * len); // a broken, jagged end
+    const k = smoothstep(0.1, 0.65, P.getY(i) / len); t.copy(red).lerp(ivory, k * rand(0.85, 1)); col[i * 3] = t.r; col[i * 3 + 1] = t.g; col[i * 3 + 2] = t.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
+  const grp = new THREE.Group(), tube = new THREE.Mesh(g, _slBoneMat); tube.castShadow = true; grp.add(tube);
+  const mw = new THREE.Mesh(new THREE.CircleGeometry(R * 0.6, 12), _slMarrowMat); mw.rotation.x = -Math.PI / 2; mw.position.y = len * 0.66; grp.add(mw); // marrow, a little way down the shaft
+  const wall = new THREE.Mesh(new THREE.RingGeometry(R * 0.6, R * 0.97, 14), _slBoneMat); wall.rotation.x = -Math.PI / 2; wall.position.y = len * 0.68; grp.add(wall); // the hard outer wall seen end-on
+  const wc = new Float32Array(wall.geometry.attributes.position.count * 3); for (let i = 0; i < wc.length; i += 3) { wc[i] = 0.88; wc[i + 1] = 0.83; wc[i + 2] = 0.72; } wall.geometry.setAttribute('color', new THREE.BufferAttribute(wc, 3));
+  return grp;
+}
+{ // healed or gone: the bone ends go too. Fresh cuts are wet and glossy and darken as they dry
+  const rs = Slice.restore, dp = Slice.dispose, up = Slice.update, drop = h => { if (h.cutS && h.cutS.stubs) { for (const s of h.cutS.stubs) s.remove(); h.cutS.stubs.length = 0; } };
+  Slice.restore = function (h) { drop(h); return rs.apply(this, arguments); };
+  Slice.dispose = function (h) { drop(h); return dp.apply(this, arguments); };
+  Slice.update = function (dt) {
+    const r = up.apply(this, arguments); this._dryT = (this._dryT || 0) - dt; if (this._dryT > 0) return r; this._dryT = 0.5;
+    for (const h of G.humans) { const S = h.cutS; if (!S || !S.caps) continue; for (const m of S.caps) { const u = m.userData; if (u.t0 === undefined) { u.t0 = G.time; u.c0 = m.color.clone(); } const k = clamp((G.time - u.t0) / 90, 0, 1); m.clearcoat = 0.65 - 0.55 * k; m.clearcoatRoughness = 0.15 + 0.4 * k; m.roughness = 0.36 + 0.3 * k; m.color.copy(u.c0).multiplyScalar(1 - 0.3 * k); } }
+    return r;
+  };
+}
