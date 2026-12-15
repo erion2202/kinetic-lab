@@ -203,6 +203,22 @@ const Wounds = {
     const f = Phys.raycast(at, at.clone().add(new V3(dir.x * 0.4, -2.6, dir.z * 0.4)), GROUP.STATIC); if (f) { const s = rand(0.5, 0.85); Blood.pending.push({ t: 0.3, p: f.point.clone(), n: f.normal.clone(), sx: s * 1.2, sy: s, ang: rand(0, PI * 2), type: 'burst' }); }
     SFX.gore(at); return true;
   },
+  // the trunk torn across: 'waist' (through the belly) or 'ribs' (through the lower chest). Only the trunk is cut, not an arm hanging beside it
+  blowTrunk(h, where, dir, force) {
+    if (!Slice.canCut(h) || h.removed || (h.cutS && h.cutS.frags.length > 22)) return false;
+    const part = where === 'ribs' ? 'chest' : 'abdomen'; if (!h.parts[part] || Slice.isLost(h, part)) return false;
+    const b = h.parts[part].body, q = new Q4(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w), n = new V3(rand(-0.25, 0.25), 1, rand(-0.25, 0.25)).normalize().applyQuaternion(q), at = toT(b.position).addScaledVector(n, where === 'ribs' ? -0.06 : 0.01);
+    const x = dir.clone().addScaledVector(n, -dir.dot(n)); if (x.lengthSq() < 0.02) x.set(1, 0, 0).applyQuaternion(q).addScaledVector(n, -0.0); x.normalize();
+    const pl = { p: at, n, x, y: new V3().crossVectors(x, n).normalize(), rag: 0.016, push: dir.clone(), force: force * 1.5, torn: true };
+    const pr = Slice.probe(h, pl); if (!pr) return false;
+    const sel = pr.clusters.filter(c => c.segs.length >= 4 && /^(abdomen|chest|pelvis)$/.test(String(c.node.base)) && !Slice.isLost(h, c.node.key)); if (!sel.length) return false;
+    const r = Slice.apply(pr, sel, pl); if (!r) return false;
+    this.gush(at, dir, 3, h); this.bits(at, dir, Math.round(14 * Blood.amt), 5.5); this.mist(at, dir, Math.round(10 * Blood.amt), 3);
+    for (let i = 0; i < 10 * Blood.amt; i++) Blood.fling(at, FX.randDir(new V3(0, 0.6, 0), 1.1, new V3()).multiplyScalar(rand(1.5, 6)), rand(0.025, 0.06));
+    const f = Phys.raycast(at, at.clone().add(new V3(dir.x * 0.4, -2.6, dir.z * 0.4)), GROUP.STATIC); if (f) { const s = rand(0.8, 1.2); Blood.pending.push({ t: 0.3, p: f.point.clone(), n: f.normal.clone(), sx: s * 1.4, sy: s, ang: rand(0, PI * 2), type: 'burst' }); }
+    if (!h.slain) { h.slain = 'Deceased - torn apart by the blast'; if (h.state !== 'unconscious') h.knockOut(); }
+    SFX.gore(at); return true;
+  },
   // torn ends are never clean: rags of skin and muscle round the edge, pulp inside, splintered bone sticking out
   shred(h, S, c, pl, s, rim, pr) {
     const tally = new Map(), SI = h.vis.mesh.geometry.attributes.skinIndex.array, o0 = c.off + c.base[s]; for (let i = 0; i < c.loop.length; i++) { const nd = S.bones[SI[(o0 + i) * 4]]; tally.set(nd, (tally.get(nd) || 0) + 1); }
@@ -242,6 +258,13 @@ const Wounds = {
     for (let i = 0; i < 8 * f * Blood.amt; i++) Blood.fling(c, FX.randDir(dir, 0.9, new V3()).multiplyScalar(rand(2, 10)), rand(0.02, 0.055));
     const fl = Phys.raycast(c, c.clone().add(new V3(0, -2.5, 0)), GROUP.STATIC); if (fl) for (let i = 0; i < 2; i++) { const s = rand(0.8, 1.3) * (0.5 + 0.5 * f); Blood.pending.push({ t: 0.1 + i * 0.1, p: fl.point.clone().add(new V3(dir.x * i * 0.8, 0, dir.z * i * 0.8)), n: fl.normal.clone(), sx: s * 1.5, sy: s, ang: Math.atan2(-dir.z, dir.x), type: 'burst' }); }
     if (!Slice.canCut(h) || f < 0.45) return;
+    // right on top of it: the whole body comes apart, the limbs, the head and the trunk
+    if (f > 0.8 && Math.random() < clamp((f - 0.75) * 3, 0, 1) * (0.6 + 0.4 * Math.min(1, Blood.amt))) {
+      for (let i = 0; i < 40 * Blood.amt; i++) Gore.spawnChunk(c.clone().add(new V3(rand(-0.15, 0.15), rand(-0.3, 0.3), rand(-0.15, 0.15))), FX.randDir(new V3(dir.x, 0.6, dir.z), 1.1, new V3()).multiplyScalar(rand(1.5, 9)), i % 4 === 0, rand(1, 2.2));
+      for (const p of ['thighL', 'thighR', 'upperArmL', 'upperArmR']) this.queue.push({ h, part: p, dir: dir.clone(), f });
+      this.queue.push({ h, part: 'waist', dir: dir.clone(), f }); if (f > 0.92) this.queue.push({ h, part: 'ribs', dir: dir.clone(), f }); this.queue.push({ h, part: 'head', dir: dir.clone(), f });
+      return;
+    }
     const n = Math.min(6, Math.round((f - 0.35) * (3.5 + 1.5 * Blood.amt))), parts = ['foreArmL', 'foreArmR', 'shinL', 'shinR', 'upperArmL', 'upperArmR', 'thighL', 'thighR', 'handL', 'handR', 'footL', 'footR'].map(p => [Math.random() + (/thigh|upper/.test(p) ? 0.25 : 0), p]).sort((a, b) => a[0] - b[0]).map(e => e[1]);
     const used = new Set(); let k = 0;
     for (const p of parts) { if (k >= n) break; const limb = (/Arm|hand/.test(p) ? 'a' : 'l') + p.slice(-1); if (used.has(limb)) continue; used.add(limb); this.queue.push({ h, part: p, dir: dir.clone(), f }); k++; }
@@ -292,7 +315,7 @@ const Wounds = {
   // ------------------------------------------------------------ per frame (simulation time)
   update(dt) {
     if (dt <= 0 || !this.runs) return;
-    if (this.queue.length) { const q = this.queue.shift(); if (!q.h.removed && q.h.blood && Blood.enabled) { if (q.part === 'head') { if (Gore.canDestroy(q.h)) Gore.destroyHead(q.h, q.dir, null); } else { const b = q.h.parts[q.part].body; this.blow(q.h, q.part, new V3(b.position.x, b.position.y, b.position.z), q.dir, 1.4 + 2.6 * q.f); } } }
+    if (this.queue.length) { const q = this.queue.shift(); if (!q.h.removed && q.h.blood && Blood.enabled) { if (q.part === 'head') { if (Gore.canDestroy(q.h)) Gore.destroyHead(q.h, q.dir, null); } else if (q.part === 'waist' || q.part === 'ribs') { this.blowTrunk(q.h, q.part, q.dir, 1.4 + 2.6 * q.f); } else { const b = q.h.parts[q.part].body; this.blow(q.h, q.part, new V3(b.position.x, b.position.y, b.position.z), q.dir, 1.4 + 2.6 * q.f); } } }
     for (let i = this.runList.length - 1; i >= 0; i--) {
       const r = this.runList[i]; if (r.wait > 0) { r.wait -= dt; continue; }
       r.l += r.v * (1.05 - r.l / r.L) * dt; this.runs.pos[r.id].copy(r.top).y -= r.l * 0.5; this.runs.resize(r.id, r.l, r.w);
