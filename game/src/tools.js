@@ -583,7 +583,7 @@ function buildTools() {
   // B Sword
   T.push(makeSword());
   // further weapons share a key with one of the above; their order in T must stay after the first eleven
-  const M = meleeTools(); T.push(gunTool(GUNS.revolver), gunTool(GUNS.smg), gunTool(GUNS.minigun), gunTool(GUNS.sniper), gunTool(GUNS.crossbow), M.bat, M.sledge, gunTool(GUNS.rocket), M.longsword, M.axe, molotovTool(), flamerTool());
+  const M = meleeTools(); T.push(gunTool(GUNS.revolver), gunTool(GUNS.smg), gunTool(GUNS.minigun), gunTool(GUNS.sniper), gunTool(GUNS.crossbow), M.bat, M.sledge, gunTool(GUNS.rocket), M.longsword, M.axe, molotovTool(), flamerTool(), shurikenTool());
   T.forEach((t, i) => { t.slot = i; const g = TOOL_GROUPS.find(q => q[1].includes(t.id)); t.key = g[0]; t.group = g[1]; });
   T[9].drawScreen();
   return T;

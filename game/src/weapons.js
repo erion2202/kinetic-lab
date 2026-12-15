@@ -276,7 +276,7 @@ function meleeTools() {
   };
 }
 // which key each tool is on; pressing the key again goes to the next one
-const TOOL_GROUPS = [['1', ['hand']], ['2', ['pistol', 'revolver']], ['3', ['rifle', 'smg', 'minigun']], ['4', ['shotgun', 'sniper', 'crossbow']], ['5', ['blade']], ['6', ['fists', 'bat', 'sledge']], ['7', ['grenade', 'molotov']], ['8', ['charge', 'rocket', 'flamethrower']], ['9', ['tether']], ['0', ['toolgun']], ['B', ['sword', 'longsword', 'axe']]];
+const TOOL_GROUPS = [['1', ['hand']], ['2', ['pistol', 'revolver']], ['3', ['rifle', 'smg', 'minigun']], ['4', ['shotgun', 'sniper', 'crossbow']], ['5', ['blade']], ['6', ['fists', 'bat', 'sledge']], ['7', ['grenade', 'molotov', 'shuriken']], ['8', ['charge', 'rocket', 'flamethrower']], ['9', ['tether']], ['0', ['toolgun']], ['B', ['sword', 'longsword', 'axe']]];
 
 // blunt weapons: a short sweep in the direction of the stroke
 function bluntStrike(T, B, ang, heavy) {

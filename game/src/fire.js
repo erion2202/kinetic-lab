@@ -162,3 +162,34 @@ function flamerTool() {
     },
   });
 }
+
+// ---------------------------------------------------------------- shuriken: a spinning steel star that sticks in
+ICONS.shuriken = '<path d="M12 2l2 7 8 3-8 3-2 7-2-7-8-3 8-3z"/><circle cx="12" cy="12" r="1.5"/>';
+let _starGeo = null;
+function shurikenMesh() {
+  if (!_starGeo) { const s = new THREE.Shape(), n = 4; for (let i = 0; i < n * 2; i++) { const a = i / (n * 2) * Math.PI * 2, r = i % 2 ? 0.018 : 0.062; const x = Math.cos(a) * r, y = Math.sin(a) * r; if (i) s.lineTo(x, y); else s.moveTo(x, y); } s.closePath(); const h = new THREE.Path(); h.absarc(0, 0, 0.008, 0, Math.PI * 2, true); s.holes.push(h); _starGeo = new THREE.ExtrudeGeometry(s, { depth: 0.003, bevelEnabled: true, bevelThickness: 0.0012, bevelSize: 0.0015, bevelSegments: 1, curveSegments: 10 }); _starGeo.translate(0, 0, -0.0015); _starGeo.rotateX(-Math.PI / 2); }
+  const m = new THREE.Mesh(_starGeo, GM.g('star', () => new THREE.MeshStandardMaterial({ color: 0x8f969c, metalness: 0.9, roughness: 0.28 }))); m.castShadow = true; return m;
+}
+function stickStar(hit, dir) {
+  const b = hit.body, ud = b.ud || {}, dyn = b.type === CANNON.Body.DYNAMIC || b.type === CANNON.Body.KINEMATIC;
+  if (b.type === CANNON.Body.DYNAMIC) { applyHit(hit, dir, 7, 24, 'blade'); if (b.removed || (ud.type === 'prop' && (!ud.prop.alive || ud.prop.breakT))) return; SFX.impact(hit.point, 0.35, 'metal'); }
+  else { FX.sparks(hit.point, hit.normal, 5, 3); SFX.impact(hit.point, 0.55, 'metal'); }
+  // half of it goes in, tilted the way it flew
+  const q = new Q4().setFromUnitVectors(new V3(0, 1, 0), hit.normal.clone().lerp(dir.clone().negate(), 0.5).normalize()).multiply(new Q4().setFromAxisAngle(new V3(1, 0, 0), Math.PI / 2 + rand(-0.3, 0.3))).multiply(new Q4().setFromAxisAngle(new V3(0, 1, 0), rand(0, 6.28)));
+  const st = new Sticker('star', shurikenMesh(), dyn ? b : null, hit.point.clone().addScaledVector(dir, 0.012), q); pushUndo('Shuriken', () => st.remove());
+  const l = G.stickers.filter(s => s.kind === 'star'); if (l.length > 40) l[0].remove();
+}
+function shurikenTool() {
+  return new Tool({
+    id: 'shuriken', name: 'Shuriken', icon: ICONS.shuriken, hint: '[LMB] throw a star  ·  [E] throw three at once  ·  they stick in',
+    buildVM() { const g = new THREE.Group(); for (let i = 0; i < 3; i++) { const s = shurikenMesh(); s.scale.setScalar(1.6); s.position.set(0.012 * i, 0.006 * i, 0); s.rotation.set(1.15, 0.2, 0.4 + i * 0.5); g.add(s); } g.position.set(0.2, -0.17, -0.34); return g; },
+    throwS(spread) {
+      const { o, d } = camRay(spread), cam = G.camera, right = new V3(1, 0, 0).applyQuaternion(cam.quaternion), from = o.clone().addScaledVector(d, 0.4).addScaledVector(right, 0.12).add(new V3(0, -0.08, 0));
+      const far = Phys.raycast(o, o.clone().addScaledVector(d, 60), MASK_SOLID), to = far && far.distance > 1 ? far.point : o.clone().addScaledVector(d, 30), v = to.clone().sub(from).normalize().multiplyScalar(34);
+      const pr = new Projectile('star', shurikenMesh(), far && far.distance < 0.8 ? o : from, v, 4, (hit, dir) => stickStar(hit, dir)), up = pr.update; pr.spin = rand(0, 6); pr.orient = function () { const d2 = this.vel.clone().normalize(); this.mesh.position.copy(this.pos); this.mesh.quaternion.setFromUnitVectors(new V3(0, 0, -1), d2).multiply(new Q4().setFromAxisAngle(new V3(0, 0, 1), 0.25)); this.mesh.rotateY(this.spin); }; pr.update = function (dt) { this.spin += dt * 38; up.call(this, dt); };
+      if (SFX.ok()) { const n = SFX.out(from, 0.25, 0.2); SFX.burst({ dest: n, type: 'bandpass', freq: 2600, freqEnd: 1400, Q: 2, dur: 0.12, gain: 0.5 }); SFX.track(n, 0.2); }
+    },
+    primaryDown() { if (this.cool > 0) return; this.cool = 0.22; this.anim = 0.2; this.throwS(0.004); },
+    secondary() { if (this.cool > 0) return; this.cool = 0.6; this.anim = 0.25; for (let i = 0; i < 3; i++) this.throwS(0.035); },
+  });
+}
