@@ -28,7 +28,10 @@ const server = http.createServer((req, res) => {
   if (!p.startsWith(ROOT + path.sep) || !fs.existsSync(p) || !fs.statSync(p).isFile()) { res.writeHead(404, { 'Content-Type': 'text/plain' }); res.end('Not found'); return; }
   try {
     const c = file(p), gz = c.gz && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
-    res.writeHead(200, { 'Content-Type': c.type, 'Cache-Control': /\.html$/.test(p) ? 'no-cache' : 'public, max-age=3600', ...(gz ? { 'Content-Encoding': 'gzip' } : {}) });
+    // the browser always asks whether a file changed, so an update reaches everyone at once
+    if (!c.etag) c.etag = '"' + require('crypto').createHash('sha1').update(c.raw).digest('hex').slice(0, 16) + '"';
+    if (req.headers['if-none-match'] === c.etag) { res.writeHead(304, { ETag: c.etag, 'Cache-Control': 'no-cache' }); res.end(); return; }
+    res.writeHead(200, { 'Content-Type': c.type, 'Cache-Control': 'no-cache', ETag: c.etag, Vary: 'Accept-Encoding', ...(gz ? { 'Content-Encoding': 'gzip' } : {}) });
     res.end(gz ? c.gz : c.raw);
   } catch (e) { res.writeHead(500); res.end(); }
 });
