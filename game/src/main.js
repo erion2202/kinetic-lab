@@ -163,7 +163,7 @@ const Game = {
     await step(78, 'Preparing tools');
     this.pipe = new Pipeline(r);
     new Player();
-    UI.init(); Fire.init(); Net.init();
+    UI.init(); Fire.init(); Anatomy.init(); Fight.init(); Net.init();
 
     await step(84, 'Compiling shaders');
     this.applySettings(true);
@@ -421,10 +421,10 @@ const Game = {
       for (const m of G.machines) if (m.update) m.update(simDt);
       Debris.update(simDt);
       if (!Net.guest) { Admin.update(simDt); Crowd.update(simDt); Talk.update(simDt); } Cars.update(simDt);
-      Blood.update(simDt); Fire.update(simDt);
+      Blood.update(simDt); Fire.update(simDt); Anatomy.update(simDt);
     }
     if (simDt <= 0) Motor.hush();
-    Net.frame(dt, rdt);
+    Net.frame(dt, rdt); if (G.state === 'playing') Fight.frame(rdt);
     // visuals
     for (const hm of G.humans) { hm.syncVisual(alpha); hm.frameVisual(rdt); }
     for (const p of G.props) p.sync(alpha);
