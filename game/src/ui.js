@@ -406,7 +406,7 @@ const UI = {
       case 'KeyR': if (!Grabber.active) Game.reviveAll(); break; // while holding: turn it (see Grabber.turning)
       case 'KeyP': freezeAim(Grabber.active ? Grabber.active.body : this.aimBody, G.input.keys.ShiftLeft || G.input.keys.ShiftRight); break;
       case 'KeyN': Game.spawnHumanAhead(); break;
-      case 'KeyL': Game.spawnRandom(5); break; // (in admin mode L picks two people instead: admin.js takes the key first)
+      case 'KeyL': Game.spawnRandom(5); break;
       case 'KeyT': if (G.timeScale >= 1) Game.setSlowmo(true); else if (G.timeScale > 0.15) { G.timeScale = 0.1; toast('Slow motion 10%'); SFX.whoosh(null, 0.4, 0.2); } else Game.setSlowmo(false); break; // 25% > 10% > normal
       case 'KeyG': Game.setGravity(!G.gravityOn); break;
       case 'KeyX': Game.setTimeFrozen(!G.physicsFrozen); break;

@@ -31,13 +31,13 @@ const Admin = {
       else { toast(Costume.toggle(h) ? h.name + ' is ready for the beach, 1920s style' : h.name + ' has their own clothes back'); SFX.whoosh(h.center(), 0.25, 0.35); }
       return true;
     }
-    if (code !== 'KeyL' || !this.on) return false;
+    if (code !== 'KeyY' || !this.on) return false; // (L is for people across the map, so picking two people is on Y)
     if (this.picking) { this.cancel(); toast('Picking cancelled'); } else { this.picking = true; this.picks.length = 0; toast('Click the first person'); SFX.click(900); }
     return true;
   },
   toggle() {
     this.on = !this.on; this.cancel(); if (!this.on) this.kick = false; SFX.beep(null, this.on ? 1320 : 660, 0.12);
-    toast(this.on ? 'ADMIN MODE ON  ·  L: pick two people  ·  O: bathing suit  ·  I: leg out' : 'Admin mode off');
+    toast(this.on ? 'ADMIN MODE ON  ·  Y: pick two people  ·  O: bathing suit  ·  I: leg out' : 'Admin mode off');
   },
   cancel() { this.picking = false; this.picks.length = 0; },
   // a click while picking
