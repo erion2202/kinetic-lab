@@ -37,7 +37,7 @@ const Anatomy = {
 
   // ------------------------------------------------------------ organs that fall out
   spill(h, at, dir, which) {
-    if (Net.guest || !Gore.enabled || h.isDummy) return; const n = (h._spilt = h._spilt || {}); const keys = which === 'chest' ? ['organLung', 'organLung', 'organHeart'] : ['organGut', 'organGut', 'organLiver', 'organStomach'];
+    if (Net.guest || !Gore.enabled || h.isDummy) return; const n = (h._spilt = h._spilt || {}); const keys = which === 'chest' ? ['organLung', 'organLung', 'organHeart'] : ['organLiver', 'organStomach'];
     for (const k of keys) { if (n[k] >= (k === 'organGut' || k === 'organLung' ? 2 : 1)) continue; n[k] = (n[k] || 0) + 1; const p = spawnProp(k, at.clone().add(new V3(rand(-0.08, 0.08), rand(-0.05, 0.08), rand(-0.08, 0.08))), rand(0, 6.28), { noUndo: true }); const v = FX.randDir(new V3(dir.x, 0.5, dir.z), 0.8, new V3()).multiplyScalar(rand(0.5, 2.5)); p.body.velocity.set(v.x, v.y, v.z); p.body.angularVelocity.set(rand(-4, 4), rand(-4, 4), rand(-4, 4)); }
     Blood.spray(at, new V3(0, 1, 0), dir, Math.round(20 * Blood.amt), 1.2, false);
   },
@@ -68,7 +68,7 @@ const Anatomy = {
       if (h.lungT && h.conscious && G.time - (h.coughT || 0) > rand(1.6, 3.2)) { h.coughT = G.time; const hp = toT(h.parts.head.body.position), f = new V3(Math.sin(h.heading), 0.2, Math.cos(h.heading)); for (let i = 0; i < 5 * Blood.amt; i++) Blood.fling(hp.clone().addScaledVector(f, 0.08), FX.randDir(f, 0.5, new V3()).multiplyScalar(rand(1, 2.6)), rand(0.012, 0.03)); if (Math.random() < 0.35) Voice.cry(h, 0.4); h.consciousness = Math.max(-25, h.consciousness - 3); }
       if (h.spineHit) for (const n of ['thighL', 'thighR', 'shinL', 'shinR']) h.cond[n] = Math.min(h.cond[n], 4);
       // the trunk was torn or cut through: what was inside comes out (once)
-      const S = h.cutS; if (S && !h._spillDone) { const l = [...S.lost].map(x => x.replace(/~.*$/, '')); if (l.some(x => x === 'abdomen' || x === 'pelvis')) { h._spillDone = true; const b = h.parts.abdomen.body; this.spill(h, toT(b.position), new V3(Math.sin(h.heading), 0, Math.cos(h.heading)), 'belly'); } else if (l.includes('chest') && Gore.enabled) { h._spillDone = true; const b = h.parts.chest.body; this.spill(h, toT(b.position), new V3(Math.sin(h.heading), 0, Math.cos(h.heading)), 'chest'); } }
+      const S = null; if (S && !h._spillDone) { const l = [...S.lost].map(x => x.replace(/~.*$/, '')); if (l.some(x => x === 'abdomen' || x === 'pelvis')) { h._spillDone = true; const b = h.parts.abdomen.body; this.spill(h, toT(b.position), new V3(Math.sin(h.heading), 0, Math.cos(h.heading)), 'belly'); } else if (l.includes('chest') && Gore.enabled) { h._spillDone = true; const b = h.parts.chest.body; this.spill(h, toT(b.position), new V3(Math.sin(h.heading), 0, Math.cos(h.heading)), 'chest'); } }
     }
   },
   init() {
@@ -87,3 +87,86 @@ const Anatomy = {
     window.addEventListener('keydown', e => { if (e.code === 'KeyJ' && !e.repeat && G.state === 'playing' && !UI.overlay) Anatomy.toggle(); });
   },
 };
+
+// ---------------------------------------------------------------------------
+// Cut open: a cut through the trunk shows the inside instead of a painted
+// surface. The skin is flesh on the inside, the ribs, spine and organs are
+// there, and everything the cut went through is cut through (each piece keeps
+// its own half). The small bowel spills out of an opened belly as a chain that
+// stays attached inside and can be grabbed, dragged, stretched and torn.
+// ---------------------------------------------------------------------------
+const AN_TRUNK = ['chest', 'abdomen', 'pelvis'];
+function anOpenMat(base, kind) {
+  const m = base.clone(); m.side = THREE.DoubleSide; m.clippingPlanes = []; m.clipShadows = false;
+  const inside = kind === 'bone' ? 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.07, 0.05), 0.85);' : 'diffuseColor.rgb = diffuseColor.rgb * vec3(0.55, 0.2, 0.18) + vec3(0.04, 0.0, 0.0);';
+  m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  if (!gl_FrontFacing) { ' + inside + ' }').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  if (!gl_FrontFacing) roughnessFactor = 0.8;').replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  #ifdef USE_CLEARCOAT\n  if (!gl_FrontFacing) material.clearcoat = 0.0;\n  #endif'); };
+  m.customProgramCacheKey = () => 'kl-open-' + kind; return m;
+}
+class GutChain {
+  constructor(h) {
+    this.h = h; this.n = 22; this.seg = 0.05; this.bodies = []; this.cons = []; this.dripT = 0;
+    const ab = h.parts.abdomen.body, at = ab.pointToWorldFrame(new CV3(0, -0.03, 0.035));
+    for (let i = 0; i < this.n; i++) {
+      const b = new CANNON.Body({ mass: 0.06, linearDamping: 0.35, angularDamping: 0.7, collisionFilterGroup: GROUP.PROP, collisionFilterMask: GROUP.STATIC | GROUP.PROP | GROUP.PLAYER, allowSleep: false });
+      b.addShape(new CANNON.Sphere(0.017)); const a = i * 1.9; b.position.set(at.x + Math.sin(a) * 0.035, at.y - i * 0.003, at.z + Math.cos(a) * 0.035 + 0.01);
+      b.ud = { type: 'gut', surface: 'mat', gut: this }; Phys.add(b, true); this.bodies.push(b);
+    }
+    this.anchor = new CANNON.PointToPointConstraint(ab, new CV3(0, -0.03, 0.035), this.bodies[0], new CV3(0, 0, 0), 400); Phys.addConstraint(this.anchor);
+    for (let i = 1; i < this.n; i++) { const c = new CANNON.DistanceConstraint(this.bodies[i - 1], this.bodies[i], this.seg, 55); Phys.addConstraint(c); this.cons.push(c); }
+    this.mat = new THREE.MeshPhysicalMaterial({ color: 0xd99a8c, roughness: 0.3, clearcoat: 0.9, clearcoatRoughness: 0.15 }); this.group = new THREE.Group(); G.scene.add(this.group); this.sync();
+  }
+  sync() {
+    if (this.dead) return; const B = this.bodies;
+    for (let i = 1; i < this.n; i++) { const c = this.cons[i - 1]; if (!c) continue; const a = B[i - 1].position, b = B[i].position, d = a.distanceTo(b); if (d > this.seg * 3.6) { Phys.removeConstraint(c); this.cons[i - 1] = null; const p = toT(a).lerp(toT(b), 0.5); if (!Net.guest) { Blood.spray(p, new V3(0, 1, 0), new V3(0, -1, 0), Math.round(8 * Blood.amt), 0.8, false); SFX.gore && SFX.gore(p); } } }
+    for (const m of this.group.children) m.geometry.dispose(); this.group.clear();
+    let run = [toT(B[0].position)]; const flush = () => { if (run.length > 1) { const pts = run.length === 2 ? [run[0], run[0].clone().lerp(run[1], 0.5), run[1]] : run; const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 4, 0.016, 8), this.mat); m.castShadow = true; m.frustumCulled = false; this.group.add(m); } };
+    for (let i = 1; i < this.n; i++) { if (!this.cons[i - 1]) { flush(); run = []; } run.push(toT(B[i].position)); } flush();
+    this.dripT -= 0.016; if (this.dripT <= 0 && !Net.guest) { this.dripT = rand(0.3, 0.8); const b = B[Math.floor(Math.random() * this.n)]; Blood.fling(toT(b.position), new V3(rand(-0.3, 0.3), -0.5, rand(-0.3, 0.3)), rand(0.012, 0.025)); }
+  }
+  remove() { if (this.dead) return; this.dead = true; Phys.removeConstraint(this.anchor); for (const c of this.cons) if (c) Phys.removeConstraint(c); for (const b of this.bodies) Phys.remove(b); for (const m of this.group.children) m.geometry.dispose(); G.scene.remove(this.group); }
+}
+Object.assign(Anatomy, {
+  // a cut just happened (Slice.apply): did it open the trunk?
+  onCut(h, pl) {
+    if (h.isDummy || !h.cutS || !Gore.enabled || !h.vis) return; const S = h.cutS, trunk = S.caps.filter(m => AN_TRUNK.includes(m.userData.rg) && m.visible !== false); if (!trunk.length && !h.open) return;
+    if (!h.anat) this.build(h); const P = h.def.parts; h.cutPl = h.cutPl || { chest: [], abdomen: [], pelvis: [] };
+    for (const base of AN_TRUNK) { const b = h.parts[base] && h.parts[base].body; if (!b) continue; const lp = b.pointToLocalFrame(toC(pl.p)), q = b.quaternion.inverse(), ln = q.vmult(toC(pl.n)); h.cutPl[base].push({ n: new V3(ln.x, ln.y, ln.z).normalize(), p: new V3(lp.x, lp.y, lp.z).add(P[base].pos) }); }
+    for (const m of trunk) m.visible = false;
+    if (!h.open) { h.open = true; for (const m of h.vis.mats) { m.side = THREE.DoubleSide; m.needsUpdate = true; } if (h.blood) h.blood.U.uOpen.value = 1; }
+    this.holders(h);
+    if (!h.gut && !Net.guest && trunk.some(m => m.userData.rg !== 'chest')) h.gut = new GutChain(h); else if (!h.gut && Net.guest && trunk.some(m => m.userData.rg !== 'chest')) h.gut = new GutChain(h);
+    if (pl.torn) this.spill(h, toT(h.parts.abdomen.body.position), pl.push ? pl.push.clone() : new V3(0, 0, 1), trunk.some(m => m.userData.rg === 'chest') ? 'chest' : 'belly');
+  },
+  // every piece of the trunk carries its own skeleton and organs, cut off where it was cut
+  holders(h) {
+    const S = h.cutS, P = h.def.parts, list = [];
+    for (const base of AN_TRUNK) { const g = h.anat.groups[base]; if (g) list.push({ g, c: P[base].pos, base }); }
+    for (const f of S.frags) { if (!AN_TRUNK.includes(f.base)) continue; if (!f.anat) { const src = h.anat.groups[f.base]; if (!src) continue; const g = new THREE.Group(); for (const ch of src.children) g.add(new THREE.Mesh(ch.geometry, ch.material)); g.position.copy(P[f.base].pos).sub(f.bind); f.bone.add(g); f.anat = g; } list.push({ g: f.anat, c: f.bind, base: f.base, frag: f }); }
+    for (const H of list) {
+      const g = H.g; if (!g.userData.own) { g.userData.own = true; for (const m of g.children) { const bone = m.material === anMats().boneV || (m.material.userData && m.material.userData.kind === 'bone'); m.material = anOpenMat(bone ? anMats().boneV : anMats().organV, bone ? 'bone' : 'organ'); m.material.userData.kind = bone ? 'bone' : 'organ'; m.renderOrder = 1; } }
+      const lp = [], wp = []; for (const q of h.cutPl[H.base] || []) { const pl = new THREE.Plane(q.n.clone(), -q.n.dot(q.p.clone().sub(H.c))); if (pl.constant < 0) pl.negate(); lp.push(pl); wp.push(pl.clone()); }
+      g.userData.lp = lp; g.userData.wp = wp; for (const m of g.children) m.material.clippingPlanes = wp; g.visible = true;
+    }
+    h.anat.holders = list;
+  },
+  clipSync(h) {
+    for (const H of h.anat.holders || []) { const bone = H.g.parent; if (!bone) continue; bone.updateMatrix(); const { lp, wp } = H.g.userData; for (let i = 0; i < lp.length; i++) wp[i].copy(lp[i]).applyMatrix4(bone.matrix); H.g.visible = true; }
+    if (h.gut) h.gut.sync();
+  },
+  close(h) {
+    if (h.gut) { h.gut.remove(); h.gut = null; } if (!h.open) return; h.open = false; h.cutPl = null; for (const m of h.vis.mats) { m.side = THREE.FrontSide; m.needsUpdate = true; } if (h.blood) h.blood.U.uOpen.value = 0;
+    if (h.anat) { for (const H of h.anat.holders || []) if (H.frag) H.g.parent && H.g.parent.remove(H.g); for (const base of AN_TRUNK) { const g = h.anat.groups[base]; if (!g) continue; g.userData.own = false; for (const m of g.children) { m.material = m.material.userData.kind === 'bone' ? anMats().boneV : anMats().organV; } } h.anat.holders = []; this.show(h, this.xray); }
+  },
+});
+{ // hooks
+  const ai = Anatomy.init; Anatomy.init = function () {
+    ai.apply(this, arguments); if (Game.renderer) Game.renderer.localClippingEnabled = true;
+    const sa = Slice.apply; Slice.apply = function (pr, sel, pl) { const r = sa.apply(this, arguments); try { if (r && pr && pr.h) Anatomy.onCut(pr.h, pl); } catch (e) { console.warn('open', e); } return r; };
+    const sv = Human.prototype.syncVisual; Human.prototype.syncVisual = function (a) { const r = sv.call(this, a); if (this.open && this.anat) Anatomy.clipSync(this); return r; };
+    const sh = Anatomy.show; Anatomy.show = function (h, on) { const r = sh.call(this, h, on); if (h.open && h.anat) for (const H of h.anat.holders || []) H.g.visible = true; return r; };
+    const heal = Human.prototype.heal; Human.prototype.heal = function () { Anatomy.close(this); return heal.apply(this, arguments); };
+    const rm = Human.prototype.remove; Human.prototype.remove = function () { if (this.gut) { this.gut.remove(); this.gut = null; } return rm.apply(this, arguments); };
+  };
+  // organs that fell out keep dripping for a while
+  const up = Anatomy.update; Anatomy.update = function (dt) { const r = up.apply(this, arguments); if (Net.guest) return r; for (const p of G.props) { if (!/^organ/.test(p.key)) continue; p.dripT = (p.dripT === undefined ? 40 : p.dripT) - dt; if (p.dripT > 0 && Math.random() < dt * 2.5) Blood.fling(toT(p.body.position), new V3(rand(-0.2, 0.2), -0.3, rand(-0.2, 0.2)), rand(0.01, 0.022)); } return r; };
+}

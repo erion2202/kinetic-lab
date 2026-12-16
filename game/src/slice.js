@@ -689,7 +689,7 @@ const Slice = {
         if (Math.abs(da - db) > 1e-4 && !long) { const w = a.lerp(b, clamp(da / (da - db), -0.2, 1.2)).sub(pl.p), X = w.dot(pl.x), Y = w.dot(pl.y); if (inside(pts, X, Y)) ax = { x: lerp(mx, X, 0.75), y: lerp(my, Y, 0.75) }; }
       }
       const art = slPaintSection({ poly: pts, cloth: cl, region: rg, long, side: /L(~|$)/.test(nd.key) ? 1 : /R(~|$)/.test(nd.key) ? -1 : 1, fw, lf, ax, female: h.P.female });
-      const mat = Gore.capMat.clone(); mat.map = art.tex; mat.bumpMap = art.tex; mat.bumpScale = pl.torn ? 2.6 : 0.9; if (pl.torn) mat.color.setRGB(0.82, 0.62, 0.6); mat.side = THREE.FrontSide; mat.customProgramCacheKey = () => 'kl-slice-cap';
+      const mat = Gore.capMat.clone(); mat.userData.rg = rg; mat.map = art.tex; mat.bumpMap = art.tex; mat.bumpScale = pl.torn ? 2.6 : 0.9; if (pl.torn) mat.color.setRGB(0.82, 0.62, 0.6); mat.side = THREE.FrontSide; mat.customProgramCacheKey = () => 'kl-slice-cap';
       caps.push({ ax, loop: keep, pts, faces, uv: pts.map(art.uv), mat, art, rg, nd, cw, area: q.area, spread, cloth: cl.filter(Boolean).length > cl.length / 2 });
     }
     return caps;

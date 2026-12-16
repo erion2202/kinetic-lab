@@ -37,7 +37,7 @@ function agMerge(list) {
   const P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3), v = new V3(), col = new THREE.Color(); let o = 0;
   for (const e of items) {
     const p = e.g.attributes.position, nn = e.g.attributes.normal;
-    for (let i = 0; i < p.count; i++, o++) { v.fromBufferAttribute(p, i); P[o * 3] = v.x; P[o * 3 + 1] = v.y; P[o * 3 + 2] = v.z; N[o * 3] = nn.getX(i); N[o * 3 + 1] = nn.getY(i); N[o * 3 + 2] = nn.getZ(i); if (typeof e.c === 'function') e.c(v, col); else col.copy(typeof e.c === 'string' ? agCol(e.c) : e.c); if (e.j) col.multiplyScalar(1 + (agHash(v) - 0.5) * e.j); C[o * 3] = col.r; C[o * 3 + 1] = col.g; C[o * 3 + 2] = col.b; }
+    for (let i = 0; i < p.count; i++, o++) { v.fromBufferAttribute(p, i); P[o * 3] = v.x; P[o * 3 + 1] = v.y; P[o * 3 + 2] = v.z; N[o * 3] = nn.getX(i); N[o * 3 + 1] = nn.getY(i); N[o * 3 + 2] = nn.getZ(i); if (typeof e.c === 'function') e.c(v, col); else col.copy(typeof e.c === 'string' ? agCol(e.c) : e.c); if (e.j) col.multiplyScalar(1 + (agHash(v) - 0.5) * e.j); if (e.bl) col.lerp(agCol('#3e0504'), 0.8 * smoothstep(0.55, 0.9, agNoise(v, 140) * 0.55 + agNoise(v, 33) * 0.55)); C[o * 3] = col.r; C[o * 3 + 1] = col.g; C[o * 3 + 2] = col.b; }
     if (e.g !== e.src) e.g.dispose(); e.src.dispose();
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); return g;
@@ -46,7 +46,7 @@ function agMerge(list) {
 // ---------------------------------------------------------------- the person
 function anBuildBody(h) {
   const def = h.def, P = def.parts, J = {}, s = (h.P && h.P.s) || 1, fem = !!(h.P && h.P.female); def.joints.forEach(j => J[j.name] = j.pos.clone());
-  const bones = {}, organs = {}, B = (part, g, c, j) => (bones[part] = bones[part] || []).push({ g, c, j }), O = (part, g, c, j) => (organs[part] = organs[part] || []).push({ g, c, j });
+  const bones = {}, organs = {}, B = (part, g, c, j) => (bones[part] = bones[part] || []).push({ g, c, j }), O = (part, g, c, j) => (organs[part] = organs[part] || []).push({ g, c, j, bl: 1 });
   const ch = P.chest.shapes[0].h, ab = P.abdomen.shapes[0].h, pv = P.pelvis.shapes[0].h, cp = P.chest.pos, ap = P.abdomen.pos, pp = P.pelvis.pos;
   const partAtY = y => y < J.spine1.y ? 'pelvis' : y < J.spine2.y ? 'abdomen' : y < J.neck.y ? 'chest' : 'head';
   // a tube that runs through several parts is cut where it crosses from one to the next
@@ -253,7 +253,7 @@ function anBuildBody(h) {
 
 // ---------------------------------------------------------------- loose organs (fell out of a body): the same shapes, on their own
 function anOrganMesh(kind) {
-  const s = 1, O = [], put = (g, c, j) => O.push({ g, c, j }), z = new V3();
+  const s = 1, O = [], put = (g, c, j) => O.push({ g, c, j, bl: 1 }), z = new V3();
   if (kind === 'lung') put(agBlob(z, [0.055, 0.1, 0.06], v => { const k = (v.y + 1) / 2, top = Math.max(0, k - 0.62) / 0.38; v.x *= 0.8 * (1 - 0.45 * top * top); v.z *= 1 - 0.4 * top * top; if (v.y < -0.55) v.y = -0.55 - (v.y + 0.55) * 0.35; if (v.x < 0) v.x *= 0.45; }, 28, 20), (v, col) => col.copy(agCol('lung')).lerp(agCol('lungDark'), agNoise(v, 420) * 0.55 * agNoise(v, 90)), 0.08);
   else if (kind === 'heart') { const apex = new V3(0.55, -0.62, 0.55).normalize(); put(agBlob(z, [0.048, 0.058, 0.044], v => { const d = v.dot(apex); v.multiplyScalar(1 - 0.42 * Math.max(0, d) * Math.max(0, d)); v.addScaledVector(apex, 0.22 * Math.max(0, d)); }, 28, 20), (v, col) => col.copy(agCol('heart')).lerp(agCol('heartFat'), Math.max(0, agNoise(v, 160) - 0.55) * 2.2), 0.1); put(agTube([new V3(-0.005, 0.04, 0), new V3(-0.008, 0.075, -0.01), new V3(0.015, 0.085, -0.03), new V3(0.02, 0.06, -0.045)], 0.012, 16, 10), 'aorta', 0.05); put(agTube([new V3(0.01, 0.03, 0.025), new V3(0.015, 0.065, 0.02)], 0.01, 6, 8), '#7a3a5a', 0.05); }
   else if (kind === 'liver') put(agBlob(z, [0.1, 0.05, 0.075], v => { const t = (v.x + 1) / 2; v.y *= 1.15 - 0.85 * t; v.z *= 1.05 - 0.55 * t; if (v.y < -0.2) v.y = -0.2 + (v.y + 0.2) * 0.4; }, 28, 18), (v, c) => c.copy(agCol('liver')).multiplyScalar(0.85 + 0.3 * agNoise(v, 200)), 0.08);

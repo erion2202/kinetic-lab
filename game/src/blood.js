@@ -38,6 +38,7 @@ uniform float uSuit;
 uniform vec3 uSuitSkin;
 uniform vec3 uTint; // clothing colour of this person
 uniform float uBurn; // 0 .. 1 charred by fire (fire.js)
+uniform float uOpen; // 1: the body has been cut open, the inside of the skin is flesh (anatomy3d.js)
 float klSuit = 0.0; // 1 suit, 2 bare arm or leg
 varying float vGone; // carried only by the skull (removed with the head)
 varying float vSoak; // 1 at an edge cut by the sword, 0 from 7 cm away
@@ -181,6 +182,7 @@ const BLOOD_FRAG_COLOR = `
 #endif
 #ifdef KL_VCLOTH
   diffuseColor.rgb *= mix(vec3(1.0), uTint, vCloth);
+  if (uOpen > 0.5 && !gl_FrontFacing) { float ko = fract(sin(dot(floor(vBindPos * 90.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453); diffuseColor.rgb = vec3(0.3, 0.028, 0.024) * (0.6 + 0.6 * ko) + vec3(0.12, 0.09, 0.05) * step(0.9, ko); }
   if (uBurn > 0.001) { float kn = fract(sin(dot(floor(vBindPos * 55.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453), kb = clamp(uBurn * 1.25 - kn * 0.35, 0.0, 0.94); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.032, 0.026) * (0.7 + 0.6 * kn) + vec3(0.25, 0.05, 0.02) * step(0.93, kn) * step(uBurn, 0.75), kb); }
   if (uSuit > 0.5 && vSuit < 2.4) {
     float fine = klNoise(vBindPos * 900.0), soft = klNoise(vBindPos * 45.0);
@@ -245,11 +247,12 @@ function bloodPatchMaterial(mat, U, cloth) {
   mat.onBeforeCompile = (sh, r) => {
     if (prev) prev.call(mat, sh, r);
     Object.assign(sh.uniforms, { uWa: U.uWa, uWb: U.uWb, uWc: U.uWc, uWd: U.uWd, uWe: U.uWe, uWn: U.uWn, uCloth: { value: cloth === true ? 1 : 0 },
-      uCutC: U.uCutC, uCutN: U.uCutN, uCutT: U.uCutT, uSuit: U.uSuit, uSuitSkin: U.uSuitSkin, uTint: U.uTint, uBurn: U.uBurn });
+      uCutC: U.uCutC, uCutN: U.uCutN, uCutT: U.uCutT, uSuit: U.uSuit, uSuitSkin: U.uSuitSkin, uTint: U.uTint, uBurn: U.uBurn, uOpen: U.uOpen });
     sh.vertexShader = 'attribute vec4 aSuit;\nuniform float uSuit;\nvarying float vSuit;\nattribute float aGone;\nattribute float aSoak;\nvarying float vGone;\nvarying float vSoak;\nvarying vec3 vBindPos;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vBindPos = position; vGone = aGone; vSoak = aSoak; vSuit = aSuit.w; transformed += aSuit.xyz * uSuit;');
     sh.fragmentShader = BLOOD_FRAG_HEAD + sh.fragmentShader
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  klCut();')
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + BLOOD_FRAG_COLOR)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  if (uOpen > 0.5 && !gl_FrontFacing) roughnessFactor = 0.85;')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + BLOOD_FRAG_ROUGH)
       .replace('#include <normal_fragment_maps>', '  vec3 klN0 = normal;\n#include <normal_fragment_maps>\n' + BLOOD_FRAG_NORMAL)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_SHEEN\n  material.sheenColor *= 1.0 - max(klBlood, klCav) * 0.9;\n#endif\n  material.specularColor *= 1.0 - klCav * klCavZ * 0.9;');
@@ -422,7 +425,7 @@ const Blood = {
 
   // ------------------------------------------------------------ subjects
   setup(h) {
-    const U = { uWa: { value: [] }, uWb: { value: [] }, uWc: { value: [] }, uWd: { value: [] }, uWe: { value: [] }, uWn: { value: 0 }, uTint: { value: new THREE.Color(...((h.avatar && h.avatar.tint) || [1, 1, 1])) }, uSuit: { value: 0 }, uSuitSkin: { value: new THREE.Color(0.5, 0.3, 0.2) }, uBurn: { value: 0 },
+    const U = { uWa: { value: [] }, uWb: { value: [] }, uWc: { value: [] }, uWd: { value: [] }, uWe: { value: [] }, uWn: { value: 0 }, uTint: { value: new THREE.Color(...((h.avatar && h.avatar.tint) || [1, 1, 1])) }, uSuit: { value: 0 }, uSuitSkin: { value: new THREE.Color(0.5, 0.3, 0.2) }, uBurn: { value: 0 }, uOpen: { value: 0 },
       uCutC: { value: new THREE.Vector4(0, 0, 0, 0) }, uCutN /* w = 0: head intact (an empty Vector4 has w = 1) */: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutT: { value: new THREE.Vector4(1, 0, 0, 0) } };
     for (let i = 0; i < BLOOD_MAXW; i++) { U.uWa.value.push(new THREE.Vector4()); U.uWb.value.push(new THREE.Vector4()); U.uWc.value.push(new THREE.Vector4(0, -1, 0, 0)); U.uWd.value.push(new THREE.Vector4(1, 0, 0, 0)); U.uWe.value.push(new THREE.Vector4(0, 0, 1, 0.01)); }
     const cm = h.vis.clothModes;
