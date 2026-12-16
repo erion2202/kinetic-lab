@@ -31,6 +31,8 @@ const VR = {
     this.lite(true); this.screenNote(true);
     this.session = s; this.base = r.xr.getReferenceSpace(); this.on = G.vr = true; this.yaw = G.player ? G.player.yaw : 0; this.lastW = null; this.frames = 0; this.err = ''; this.t0 = performance.now();
     s.addEventListener('end', () => this.exit());
+    // anything that 'goes back to the screen' (setRenderTarget(null)) must go back to the headset instead, or the picture lands on the hidden page
+    if (!r._klSRT) { const srt = r.setRenderTarget.bind(r); r._klSRT = srt; r.setRenderTarget = function (target, a, b) { return srt(target === null && G.vr && VR.on && VR.rt ? VR.rt : target, a, b); }; }
     r.setAnimationLoop((t, f) => this.loop(t, f));
     try {
       if (G.state === 'menu') Game.start('sandbox'); else if (G.state === 'paused') { G.state = 'playing'; UI.show('pauseMenu', false); UI.show('panel', false); }
@@ -56,7 +58,7 @@ const VR = {
   },
   // one frame in the headset: an error is shown on the panel, and the world is still drawn
   loop(t) {
-    this.frames++;
+    this.frames++; this.rt = Game.renderer.getRenderTarget(); // the headset's own target for this frame (three.js sets it before calling us)
     try { Game.frame(t); } catch (e) { this.fail(e); try { const r = Game.renderer; r.setRenderTarget(null); r.render(G.scene, G.camera); } catch (e2) { /* nothing more to do */ } }
     try { this.panel(); } catch (e) { /* the panel is only a helper */ }
   },
