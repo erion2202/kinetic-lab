@@ -27,6 +27,8 @@ const VR = {
     // frames reach the headset first; everything else comes after, so nothing can leave the headset black
     const r = Game.renderer; r.xr.enabled = true; r.xr.setReferenceSpaceType('local-floor');
     try { await r.xr.setSession(s); } catch (e) { r.xr.enabled = false; try { s.end(); } catch (e2) { /* already over */ } toast('Could not start VR: ' + e.message, 'warn'); return; }
+    try { r.xr.setFoveation(1); } catch (e) { /* not on every headset */ }
+    this.lite(true); this.screenNote(true);
     this.session = s; this.base = r.xr.getReferenceSpace(); this.on = G.vr = true; this.yaw = G.player ? G.player.yaw : 0; this.lastW = null; this.frames = 0; this.err = ''; this.t0 = performance.now();
     s.addEventListener('end', () => this.exit());
     r.setAnimationLoop((t, f) => this.loop(t, f));
@@ -34,6 +36,23 @@ const VR = {
       if (G.state === 'menu') Game.start('sandbox'); else if (G.state === 'paused') { G.state = 'playing'; UI.show('pauseMenu', false); UI.show('panel', false); }
       this.build();
     } catch (e) { this.fail(e); }
+  },
+  // a headset draws everything twice, at high frame rates: no 3D grass, smaller sun shadows while in VR
+  lite(on) {
+    if (on) { this.keep = { grass: G.grassK, sh: G.sun.shadow.mapSize.x }; G.grassK = 0; if (G.sun.shadow.mapSize.x > 1024) { G.sun.shadow.mapSize.set(1024, 1024); if (G.sun.shadow.map) { G.sun.shadow.map.dispose(); G.sun.shadow.map = null; } } }
+    else if (this.keep) { G.grassK = this.keep.grass; if (G.sun.shadow.mapSize.x !== this.keep.sh) { G.sun.shadow.mapSize.set(this.keep.sh, this.keep.sh); if (G.sun.shadow.map) { G.sun.shadow.map.dispose(); G.sun.shadow.map = null; } } this.keep = null; }
+  },
+  // the monitor shows nothing while the headset is on (that is how browser VR works): say so instead of a black page
+  screenNote(on) {
+    let d = document.getElementById('vrNote');
+    if (!d) { d = document.createElement('div'); d.id = 'vrNote'; d.style.cssText = 'position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;background:#0b0f12;color:#e8eef2;font:600 26px Segoe UI,Arial;z-index:99999;text-align:center'; d.innerHTML = 'VR is running<br><span style="font:400 17px Segoe UI,Arial;opacity:.75">Look in your headset. Take it off or press the headset menu button to leave VR.</span>'; document.body.appendChild(d); }
+    d.style.display = on ? 'flex' : 'none';
+  },
+  // the shaders the headset needs (the picture goes straight to it, without the flat-screen effects) are prepared in the background beforehand,
+  // so entering VR does not stall on a black screen while hundreds of them are built
+  prewarm() {
+    if (!this.ok || this.on || !World.cur || this.warmed === World.cur.id || G.state !== 'playing') return; this.warmed = World.cur.id;
+    const r = Game.renderer; try { r.setRenderTarget(null); if (r.compileAsync) r.compileAsync(G.scene, G.camera).catch(() => {}); else r.compile(G.scene, G.camera); } catch (e) { /* only a head start */ }
   },
   // one frame in the headset: an error is shown on the panel, and the world is still drawn
   loop(t) {
@@ -54,7 +73,7 @@ const VR = {
   exit() {
     if (!this.on) return; this.on = G.vr = false; const r = Game.renderer;
     r.setAnimationLoop(null); r.xr.setReferenceSpace(null); r.xr.enabled = false; try { this.release(); } catch (e) { /* tool back to the screen */ } if (this.sign && this.sign.parent) this.sign.parent.remove(this.sign); if (G.camera.parent) G.camera.parent.remove(G.camera);
-    if (this.err) setTimeout(() => toast('VR error: ' + this.err, 'warn'), 300);
+    if (this.err) setTimeout(() => toast('VR error: ' + this.err, 'warn'), 300); this.lite(false); this.screenNote(false);
     for (const c of this.ctl) { if (c.ray.parent) c.ray.parent.remove(c.ray); if (c.grip.parent) c.grip.parent.remove(c.grip); }
     for (const k of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space']) G.input.keys[k] = false;
     Game.last = performance.now(); requestAnimationFrame(t => Game.frame(t));
@@ -140,7 +159,7 @@ const VR = {
 
 { // hooks
   // the flat-screen camera is not placed in VR: the headset is
-  const uc = Player.prototype.updateCamera; Player.prototype.updateCamera = function (alpha, rdt) { if (G.vr && VR.on) { VR.place(this, rdt || 0.016); return; } return uc.apply(this, arguments); };
+  const uc = Player.prototype.updateCamera; Player.prototype.updateCamera = function (alpha, rdt) { if (G.vr && VR.on) { VR.place(this, rdt || 0.016); return; } const r = uc.apply(this, arguments); if (VR.ok) { VR.wT = (VR.wT || 0) + (rdt || 0); if (VR.wT > 3) VR.prewarm(); } return r; };
   // the picture goes straight to the headset (no post effects: they are made for one flat screen)
   const pr = Pipeline.prototype.render; Pipeline.prototype.render = function (scene, camera, vmScene, vmCamera) { if (G.vr && VR.on) { this.r.setRenderTarget(null); this.r.render(scene, camera); return; } return pr.apply(this, arguments); };
   // points on the held weapon: it is in the room now, not in the flat-screen overlay
