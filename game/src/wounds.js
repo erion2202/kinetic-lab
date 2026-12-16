@@ -251,9 +251,10 @@ const Wounds = {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     const m = new THREE.Mesh(g, this.fleshMat); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; bone.add(m); (S.dress = S.dress || []).push(m);
   },
-  // a Blast Shotgun slug: the subject dies and, with gore on, comes completely apart (crash dummies are only thrown)
+  // a Blast Shotgun hit: the subject dies and, with gore on, is torn completely apart by the shot (crash dummies are only thrown)
   destroy(h, dir) {
-    if (!h || h.removed || (h._wd && G.time - h._wd < 2)) return; h._wd = G.time; const d = dir.clone(); d.y = Math.max(d.y, 0) + 0.35; d.normalize();
+    if (!h || h.removed || (h._wd && G.time - h._wd < 2)) return; h._wd = G.time; const d = dir.clone(); d.y = Math.max(d.y, 0) + 0.2; d.normalize();
+    for (const b of Slice.bodies(h)) { b.velocity.x += d.x * rand(6, 10); b.velocity.y += d.y * rand(6, 10) + rand(0, 1.5); b.velocity.z += d.z * rand(6, 10); b.angularVelocity.x += rand(-8, 8); b.angularVelocity.z += rand(-8, 8); }
     for (const n of PART_NAMES) h.damage(n, 120, 'blast');
     if (h.state === 'active' || h.state === 'getup' || h.state === 'held') h.fall(); else if (h.state === 'crawl') h.setState('fallen');
     if (!h.isDummy) { h.consciousness = -25; h.knockOut(); }

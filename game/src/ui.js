@@ -21,7 +21,7 @@ const SPAWN_ITEMS = [
   { kind: 'human', key: 'dummy', name: 'Crash Dummy', desc: 'Passive ragdoll', cat: 'Subjects' },
 ];
 for (const k in PROP_DEFS) { const d = PROP_DEFS[k]; if (!d.hidden) SPAWN_ITEMS.push({ kind: 'prop', key: k, name: d.name, desc: d.desc, cat: d.cat }); }
-SPAWN_ITEMS.push({ kind: 'tool', key: 'blastgun', name: 'Blast Shotgun', desc: 'Explosive slugs: one hit blows a subject apart', cat: 'Weapons' });
+SPAWN_ITEMS.push({ kind: 'tool', key: 'blastgun', name: 'Blast Shotgun', desc: 'Monstrously powerful: one hit tears a subject apart', cat: 'Weapons' });
 const SPAWN_CATS = ['Subjects', 'Props', 'Furniture', 'Heavy', 'Toys', 'Explosives', 'Weapons'];
 // the four worlds: [scenario, title, text, picture]
 const WORLD_CARDS = [

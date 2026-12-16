@@ -279,22 +279,19 @@ function meleeTools() {
 // which key each tool is on; pressing the key again goes to the next one
 const TOOL_GROUPS = [['1', ['hand']], ['2', ['pistol', 'revolver']], ['3', ['rifle', 'smg', 'minigun']], ['4', ['shotgun', 'sniper', 'crossbow', 'blastgun']], ['5', ['blade']], ['6', ['fists', 'bat', 'sledge']], ['7', ['grenade', 'molotov', 'shuriken']], ['8', ['charge', 'rocket', 'flamethrower']], ['9', ['tether']], ['0', ['toolgun']], ['B', ['sword', 'longsword', 'axe']]];
 
-// ---------------------------------------------------------------- Blast Shotgun: explosive slugs. Only from the spawn menu (Weapons), then on key 4
+// ---------------------------------------------------------------- Blast Shotgun: a monstrously powerful shotgun. Only from the spawn menu (Weapons), then on key 4
 ICONS.blastgun = ICONS.shotgun + '<path d="M19 2l1 2.2 2.3-.6-1.2 2 2 1.3-2.4.4.3 2.4-1.9-1.5-1.6 1.8-.1-2.4-2.4-.5 2.1-1.2-1-2.2 2.3.8z"/>';
 GUNS.blastgun = Object.assign({}, GUNS.shotgun, {
   id: 'blastgun', name: 'Blast Shotgun', short: 'Blast', locked: true, slug: true, icon: ICONS.blastgun,
-  hint: '[LMB] fire  ·  explosive slugs: one hit blows a subject apart' + GUN_HINT, rate: 1.0, impulse: 30, damage: 40, spread: 0.022, pellets: 5, recoil: 0.13, kick: 3.4, fl: 2.2,
+  hint: '[LMB] fire  ·  so powerful that one hit tears a subject apart' + GUN_HINT, rate: 1.0, impulse: 34, damage: 40, spread: 0.022, pellets: 5, recoil: 0.13, kick: 3.4, fl: 2.2,
   build(g, p) {
     GUNS.shotgun.build.call(this, g, p);
     const red = GM.g('blastRed', () => new THREE.MeshStandardMaterial({ color: 0x8a1a10, roughness: 0.38, metalness: 0.55 })), hz = GM.g('blastHz', () => new THREE.MeshStandardMaterial({ color: 0xf2b21a, roughness: 0.45, emissive: 0x2a1800 }));
     g.traverse(o => { if (o.isMesh && o.material === GM.black) o.material = red; });
     for (let i = 0; i < 4; i++) g.add(gCyl(0.0126, 0.0126, 0.012, hz, 0.4 + i * 0.045, 0.02));
   },
-  // where the slugs went: everyone hit comes apart, and the first thing hit gets a small blast
-  slugs(hitH, first) {
-    for (const [h, e] of hitH) { Wounds.destroy(h, e.d); explode(e.p, 0.55, 2.4, { noPlayer: true }); }
-    if (!hitH.size && first) explode(first.p.clone().addScaledVector(first.n, 0.08), 0.45, 2.2, { noPlayer: true });
-  },
+  // no explosive: the shot is just so powerful that whoever it hits is torn apart by it
+  slugs(hitH) { for (const [h, e] of hitH) Wounds.destroy(h, e.d); },
 });
 
 // blunt weapons: a short sweep in the direction of the stroke
