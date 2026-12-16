@@ -16,12 +16,14 @@ const Real = {
     float rF(vec2 p){ return rN(p) * 0.5 + rN(p * 2.03 + 17.1) * 0.3 + rN(p * 4.01 + 5.3) * 0.2; }`,
 
   // stoch: the texture has no pattern (safe to blend with a turned copy); macro: strength of the big patches
-  ground(mat, stoch, macro) {
-    if (!mat || mat.userData.realGround) return mat; mat.userData.realGround = true; const ob = mat.onBeforeCompile, k = macro === undefined ? 0.14 : macro;
+  // ex.grime: walls get dirt splashed up from the ground and streaks running down; ex.joints: saw-cut joints every n metres, hairline cracks and oil stains (concrete floors)
+  ground(mat, stoch, macro, ex) {
+    if (!mat || mat.userData.realGround) return mat; mat.userData.realGround = true; const ob = mat.onBeforeCompile, k = macro === undefined ? 0.14 : macro; ex = ex || {};
+    const defs = (ex.grime ? '#define RG_GRIME\n' : '') + (ex.joints ? '#define RG_JOINTS ' + ex.joints.toFixed(2) + '\n' : '');
     mat.onBeforeCompile = (sh, r) => {
       if (ob) ob(sh, r); sh.uniforms.uMacro = { value: k };
       sh.vertexShader = 'varying vec3 vRealW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vRealW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      sh.fragmentShader = 'varying vec3 vRealW; uniform float uMacro;\n' + this.NOISE + '\n' + sh.fragmentShader
+      sh.fragmentShader = defs + 'varying vec3 vRealW; uniform float uMacro;\n' + this.NOISE + '\n' + sh.fragmentShader
         .replace('#include <map_fragment>', `#ifdef USE_MAP
           vec4 sampledDiffuseColor = texture2D(map, vMapUv);
           ${stoch ? `vec2 uvB = mat2(0.8, -0.6, 0.6, 0.8) * vMapUv * 0.87 + vec2(0.37, 0.71);
@@ -30,18 +32,74 @@ const Real = {
           float mac = rF(vRealW.xz * 0.05) * 0.65 + rF(vRealW.xz * 0.21 + 9.0) * 0.35;
           sampledDiffuseColor.rgb *= 1.0 + (mac - 0.5) * 2.0 * uMacro;
           sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, sampledDiffuseColor.rgb * vec3(1.03, 1.0, 0.95), smoothstep(0.55, 0.8, rF(vRealW.xz * 0.033 + 41.0)) * uMacro * 4.0);
+          #ifdef RG_GRIME
+          { vec3 fn = normalize(cross(dFdx(vRealW), dFdy(vRealW))); float vert = 1.0 - smoothstep(0.35, 0.6, abs(fn.y)), hx = vRealW.x + vRealW.z;
+            float base = (1.0 - smoothstep(0.0, 1.5, vRealW.y)) * (0.22 + 0.12 * rN(vec2(hx * 1.7, 3.0)));
+            float streak = smoothstep(0.58, 0.92, rN(vec2(hx * 2.6, vRealW.y * 0.06))) * smoothstep(0.5, 5.0, vRealW.y) * 0.16;
+            sampledDiffuseColor.rgb *= 1.0 - vert * (base + streak) * vec3(0.95, 1.0, 1.08); }
+          #endif
+          #ifdef RG_JOINTS
+          { vec2 g = abs(fract(vRealW.xz / RG_JOINTS + 0.5) - 0.5) * RG_JOINTS; float jl = 1.0 - smoothstep(0.004, 0.011, min(g.x, g.y));
+            float cr = (1.0 - smoothstep(0.0, 0.008, abs(rF(vRealW.xz * 0.7 + 7.0) - 0.5))) * smoothstep(0.74, 0.86, rN(vRealW.xz * 0.15 + 31.0));
+            float oil = smoothstep(0.7, 0.9, rF(vRealW.xz * 0.22 + 50.0)) * (0.6 + 0.4 * rN(vRealW.xz * 3.0));
+            sampledDiffuseColor.rgb *= (1.0 - jl * 0.6) * (1.0 - cr * 0.22) * (1.0 - oil * 0.38); }
+          #endif
           diffuseColor *= sampledDiffuseColor;
         #endif`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-          roughnessFactor = clamp(roughnessFactor * (0.86 + 0.28 * rF(vRealW.xz * 0.07 + 23.0)), 0.04, 1.0);`);
+          roughnessFactor = clamp(roughnessFactor * (0.86 + 0.28 * rF(vRealW.xz * 0.07 + 23.0)), 0.04, 1.0);
+          #ifdef RG_JOINTS
+          roughnessFactor *= 1.0 - smoothstep(0.7, 0.9, rF(vRealW.xz * 0.22 + 50.0)) * 0.55;
+          #endif`);
     };
-    const ck = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : null; mat.customProgramCacheKey = () => (ck ? ck() : '') + '|realGround' + (stoch ? 's' : 'm'); mat.needsUpdate = true; return mat;
+    const ck = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : null; mat.customProgramCacheKey = () => (ck ? ck() : '') + '|realGround' + (stoch ? 's' : 'm') + (ex.grime ? 'g' : '') + (ex.joints ? 'j' + ex.joints : ''); mat.needsUpdate = true; return mat;
   },
 
+  // ------------------------------------------------------------ car paint: road dust and spray thrown up on the lower body, duller there
+  carDirt(mat) {
+    if (!mat || mat.userData.realDirt) return; mat.userData.realDirt = true; const ob = mat.onBeforeCompile;
+    mat.onBeforeCompile = (sh, r) => {
+      if (ob) ob(sh, r);
+      sh.vertexShader = 'varying vec3 vCarL;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCarL = position;');
+      sh.fragmentShader = 'varying vec3 vCarL;\n' + this.NOISE + '\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        float dirtK = (1.0 - smoothstep(0.18, 0.62, vCarL.y)) * (0.55 + 0.45 * rF(vCarL.xz * 6.0 + vCarL.y * 9.0)) + smoothstep(0.82, 0.95, rN(vCarL.xz * 22.0 + vCarL.y * 31.0)) * 0.25;
+        dirtK = clamp(dirtK, 0.0, 1.0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.27, 0.23), dirtK * 0.5);`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.8, dirtK * 0.6);`).replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        #ifdef USE_CLEARCOAT
+        material.clearcoat *= 1.0 - dirtK * 0.7;
+        #endif`);
+    };
+    const ck = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : null; mat.customProgramCacheKey = () => (ck ? ck() : '') + '|realDirt'; mat.needsUpdate = true;
+  },
+  // ------------------------------------------------------------ road paint: worn off where wheels run, chipped, dirty
+  paintWear(mat) {
+    if (!mat || mat.userData.realPaint) return; mat.userData.realPaint = true;
+    mat.onBeforeCompile = sh => {
+      sh.vertexShader = 'varying vec3 vRealW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vRealW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = 'varying vec3 vRealW;\n' + this.NOISE + '\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        float wear = rF(vRealW.xz * 1.3) * 0.55 + rN(vRealW.xz * 11.0) * 0.3 + rN(vRealW.xz * 47.0) * 0.15;
+        if (wear > 0.66) discard;
+        diffuseColor.rgb *= 0.78 + 0.22 * smoothstep(0.66, 0.35, wear) - smoothstep(0.55, 0.9, rF(vRealW.xz * 0.4 + 13.0)) * 0.12;`);
+    };
+    mat.customProgramCacheKey = () => 'realPaint'; mat.needsUpdate = true;
+  },
+  // ------------------------------------------------------------ city windows: every room behind the glass is a little different, a few have a lamp on
+  windows(mat) {
+    if (!mat || mat.userData.realWin) return; mat.userData.realWin = true; const ob = mat.onBeforeCompile;
+    mat.onBeforeCompile = (sh, r) => {
+      if (ob) ob(sh, r);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        #ifdef USE_MAP
+        if (roughnessFactor < 0.2) { vec2 cid = floor(vMapUv * 4.0) + floor(vRealW.xz / 12.8) * 7.0 + floor(vRealW.y / 12.8) * 13.0; float wr = fract(sin(dot(cid, vec2(41.3, 289.1))) * 15731.743);
+          diffuseColor.rgb *= mix(0.55, 1.5, wr); totalEmissiveRadiance += vec3(1.0, 0.72, 0.42) * 0.16 * step(0.9, wr) * (0.6 + 0.4 * fract(wr * 13.7)); }
+        #endif`);
+    };
+    const ck = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : null; mat.customProgramCacheKey = () => (ck ? ck() : '') + '|realWin'; mat.needsUpdate = true;
+  },
   // ------------------------------------------------------------ leaves: they move in the wind and glow when the sun is behind them
   fol: { uT: { value: 0 }, uSunW: { value: new V3(0, 1, 0) }, uCamW: { value: new V3() } },
   foliage(mat) {
-    if (!mat || mat.userData.realFol) return; mat.userData.realFol = true; const U = this.fol;
+    if (!mat || mat.userData.realFol) return; mat.userData.realFol = true; const U = this.fol; mat.alphaToCoverage = true; // soft leaf edges with the smoothed picture
     mat.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, U);
       sh.vertexShader = 'uniform float uT; varying vec3 vFolW;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
@@ -154,12 +212,85 @@ const Grass3D = {
     const k = G.grassK || 0, on = k > 0 && G.state !== 'menu' && World.cur;
     if (on) { const c = G.camera.position; if (this.worldId !== World.cur.id || Math.hypot(c.x - this.maskC.x, c.z - this.maskC.z) > this.S * 0.3) { this.worldId = World.cur.id; this.drawMask(Math.round(c.x / 10) * 10, Math.round(c.z / 10) * 10); } }
     this.t += rdt; const F = Real.fol; F.uT.value = this.t; F.uCamW.value.copy(G.camera.position); if (G.sun) F.uSunW.value.copy(G.sun.position).sub(G.sun.target.position).normalize();
-    if (World.cur && this.folWorld !== World.cur.id) { this.folWorld = World.cur.id; const lm = KT._.leaves && KT._.leaves.map; if (lm) G.scene.traverse(o => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m && m.map === lm) Real.foliage(m); }); }
+    if (World.cur && this.folWorld !== World.cur.id) { this.folWorld = World.cur.id; const lm = KT._.leaves && KT._.leaves.map; G.scene.traverse(o => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) { if (lm && m && m.map === lm) Real.foliage(m); if (m && m.userData && m.userData.paint) Real.carDirt(m); if (m && m.isMeshStandardMaterial && m.polygonOffset && !m.map && m.color && (m.color.getHex() === 0xdedbd2 || m.color.getHex() === 0xd9a520)) Real.paintWear(m); } }); }
     for (const L of this.layers) {
       const vis = !!(on && this.has); if (vis && !L.mesh.parent) G.scene.add(L.mesh); L.mesh.visible = vis; if (!vis) continue;
       L.mesh.geometry.instanceCount = Math.floor(L.n * Math.min(1, k)); L.u.uCam.value.copy(G.camera.position); L.u.uT.value = this.t;
     }
     if (on && this.has) this.pushers();
+  },
+};
+
+// ---------------------------------------------------------------- inside the halls: sunbeams through the high windows, dust in them, and the mess of a working floor
+const Halls = {
+  // windows of each hall: [x, y, z, width, height, inward normal z]
+  WIN: {
+    lab: (() => { const l = []; for (let x = -40; x <= 40; x += 8) for (const s of [-1, 1]) l.push([x, 11.3, s * 35.98, 5, 2.2, -s]); return l; })(),
+    machines: (() => { const l = []; for (let x = -34; x <= 34; x += 8.5) for (const s of [-1, 1]) l.push([x, 8.2, s * 26.99, 6, 4.6, -s]); return l; })(),
+  },
+  K: { lab: 0.06, machines: 0.1 }, built: {}, t: { value: 0 },
+  beamMat() {
+    return this.bm || (this.bm = new THREE.ShaderMaterial({
+      uniforms: { uT: this.t, uK: { value: 0.06 }, uC: { value: new THREE.Color(1.0, 0.93, 0.8) } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      vertexShader: 'varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: `uniform float uT, uK; uniform vec3 uC; varying vec2 vUv; varying vec3 vW;
+        float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+        void main(){ float side = sin(3.14159 * clamp(vUv.x, 0.0, 1.0)); side *= side; float along = smoothstep(0.0, 0.06, vUv.y) * pow(clamp(1.0 - vUv.y, 0.0, 1.0), 1.4);
+          float dust = 0.65 + 0.35 * n(vec2(vW.x * 0.9 + uT * 0.05, vW.y * 0.7 - uT * 0.03) + vW.z * 0.6);
+          gl_FragColor = vec4(uC * uK * side * along * dust, 1.0); }`,
+    }));
+  },
+  build(id) {
+    const W = this.WIN[id]; if (!W || !G.sunOffset) return null; const g = new THREE.Group(), L = G.sunOffset.clone().normalize().negate(), pos = [], uv = [], idx = [], dust = [];
+    for (const [x, y, z, w, hh, nz] of W) {
+      if (L.z * nz < 0.08 || L.y > -0.2) continue; const len = (y - 0.2) / -L.y, C = new V3(x, y, z);
+      for (const [A, s] of [[new V3(1, 0, 0), w], [new V3(0, 1, 0), hh]]) { const b = pos.length / 3; for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { const p = C.clone().addScaledVector(A, (u - 0.5) * s).addScaledVector(L, v * len); pos.push(p.x, p.y, p.z); uv.push(u, v); } idx.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+      for (let i = 0; i < 70; i++) { const p = C.clone().addScaledVector(new V3(1, 0, 0), (Math.random() - 0.5) * w).addScaledVector(new V3(0, 1, 0), (Math.random() - 0.5) * hh).addScaledVector(L, Math.random() * len * 0.85); dust.push(p.x, p.y, p.z); }
+    }
+    if (!pos.length) return null;
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
+    const m = this.beamMat().clone(); m.uniforms.uT = this.t; m.uniforms.uK.value = this.K[id] || 0.05; const beams = new THREE.Mesh(geo, m); beams.renderOrder = 3; beams.frustumCulled = false; g.add(beams);
+    // dust specks that only show where the sun catches them
+    const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.Float32BufferAttribute(dust, 3));
+    const dm = new THREE.ShaderMaterial({ uniforms: { uT: this.t }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: 'uniform float uT; varying float vA; void main(){ vec3 p = position; float s = fract(sin(dot(p.xz, vec2(12.9898, 78.233))) * 43758.5453); p += vec3(sin(uT * 0.21 + s * 40.0), sin(uT * 0.13 + s * 23.0) * 0.6 - 0.15 * fract(uT * 0.02 + s), cos(uT * 0.17 + s * 31.0)) * 0.35; vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = clamp(32.0 / -mv.z, 1.0, 4.0); vA = (0.5 + 0.5 * sin(uT * 2.0 + s * 60.0)) * clamp(1.0 - (-mv.z) / 18.0, 0.0, 1.0); }',
+      fragmentShader: 'varying float vA; void main(){ vec2 d = gl_PointCoord - 0.5; float a = smoothstep(0.5, 0.1, length(d)) * vA * 0.55; gl_FragColor = vec4(vec3(1.0, 0.95, 0.85) * a, 1.0); }' });
+    const pts = new THREE.Points(dg, dm); pts.frustumCulled = false; g.add(pts);
+    return g;
+  },
+  // litter, tape, oil and water marks on the floor: a working place, not a fresh render
+  clutterTex() {
+    if (this.ct) return this.ct; const N = 1024, c = 256, { c: cv, ctx } = makeCanvas(N); ctx.clearRect(0, 0, N, N);
+    const cell = (i, f) => { ctx.save(); ctx.translate((i % 4) * c + c / 2, Math.floor(i / 4) * c + c / 2); f(); ctx.restore(); };
+    cell(0, () => { ctx.rotate(0.3); ctx.fillStyle = '#ecebe6'; ctx.fillRect(-70, -95, 140, 190); ctx.strokeStyle = 'rgba(90,110,160,0.35)'; for (let y = -70; y < 90; y += 12) { ctx.beginPath(); ctx.moveTo(-60, y); ctx.lineTo(60, y); ctx.stroke(); } ctx.fillStyle = 'rgba(0,0,0,0.08)'; ctx.fillRect(-70, -10, 140, 3); });
+    cell(1, () => { ctx.rotate(-0.5); ctx.fillStyle = '#e7c21c'; ctx.fillRect(-110, -14, 220, 28); ctx.fillStyle = 'rgba(0,0,0,0.12)'; for (let x = -110; x < 110; x += 9) ctx.fillRect(x, -14, 1, 28); });
+    cell(2, () => { const g = ctx.createRadialGradient(0, 0, 4, 0, 0, 110); g.addColorStop(0, 'rgba(18,16,14,0.8)'); g.addColorStop(0.6, 'rgba(25,22,18,0.55)'); g.addColorStop(1, 'rgba(25,22,18,0)'); ctx.fillStyle = g; ctx.scale(1.15, 0.8); ctx.beginPath(); for (let a = 0; a < 6.3; a += 0.3) { const r = 80 + Math.sin(a * 3) * 18 + Math.cos(a * 5) * 10; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.fill(); });
+    cell(3, () => { ctx.strokeStyle = 'rgba(70,64,52,0.35)'; ctx.lineWidth = 7; ctx.beginPath(); ctx.ellipse(0, 0, 95, 80, 0.2, 0, 6.28); ctx.stroke(); ctx.strokeStyle = 'rgba(70,64,52,0.15)'; ctx.lineWidth = 16; ctx.stroke(); });
+    cell(4, () => { ctx.rotate(0.7); ctx.fillStyle = '#9b7a4e'; ctx.beginPath(); ctx.moveTo(-90, -60); ctx.lineTo(80, -70); ctx.lineTo(95, 55); ctx.lineTo(-70, 75); ctx.fill(); ctx.strokeStyle = 'rgba(60,40,20,0.4)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-80, 0); ctx.lineTo(85, -5); ctx.stroke(); });
+    cell(5, () => { for (let i = 0; i < 300; i++) { const a = Math.random() * 6.28, r = Math.pow(Math.random(), 1.6) * 100; ctx.fillStyle = `rgba(${120 + Math.random() * 40 | 0},${110 + Math.random() * 30 | 0},${95 | 0},${0.3 + Math.random() * 0.5})`; ctx.fillRect(Math.cos(a) * r, Math.sin(a) * r * 0.7, 2 + Math.random() * 3, 2 + Math.random() * 3); } });
+    cell(6, () => { ctx.fillStyle = '#26282a'; ctx.rotate(0.4); ctx.fillRect(-100, -8, 200, 16); ctx.rotate(1.2); ctx.fillRect(-100, -8, 200, 16); });
+    cell(7, () => { ctx.rotate(-0.2); ctx.fillStyle = '#7a6f62'; ctx.beginPath(); for (let a = 0; a < 6.3; a += 0.25) { const r = 70 + Math.sin(a * 4) * 15 + Math.random() * 10; ctx.lineTo(Math.cos(a) * r * 1.2, Math.sin(a) * r * 0.8); } ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 2; for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(-70 + i * 25, -40); ctx.quadraticCurveTo(-60 + i * 25, 0, -75 + i * 25, 40); ctx.stroke(); } });
+    for (let i = 8; i < 16; i++) cell(i, () => { const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 100); const k = i % 2 ? '20,18,16' : '60,56,48'; g.addColorStop(0, `rgba(${k},${i % 2 ? 0.55 : 0.25})`); g.addColorStop(1, `rgba(${k},0)`); ctx.fillStyle = g; ctx.scale(1 + (i % 3) * 0.3, 0.7 + (i % 4) * 0.15); ctx.beginPath(); ctx.arc(0, 0, 100, 0, 6.28); ctx.fill(); });
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = G.maxAniso || 4; return this.ct = t;
+  },
+  clutter(id) {
+    const B = { lab: [44, 34, 0.004], machines: [36, 25, 0.004] }[id]; if (!B) return null; const n = id === 'lab' ? 110 : 140;
+    const geo = new THREE.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2); const mat = new THREE.MeshStandardMaterial({ map: this.clutterTex(), transparent: true, alphaTest: 0.02, depthWrite: false, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -3 });
+    mat.onBeforeCompile = sh => { sh.vertexShader = 'attribute float aCell;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n  vMapUv = (uv + vec2(mod(aCell, 4.0), 3.0 - floor(aCell / 4.0))) / 4.0;'); };
+    mat.customProgramCacheKey = () => 'klClutter';
+    const im = new THREE.InstancedMesh(geo, mat, n), cells = new Float32Array(n), m4 = new THREE.Matrix4(), q = new Q4(), s = new V3();
+    for (let i = 0; i < n; i++) {
+      const edge = Math.random() < 0.6, cl = Math.floor(Math.random() * 16); let x = (Math.random() * 2 - 1) * B[0], z = (Math.random() * 2 - 1) * B[1];
+      if (edge) { if (Math.random() < 0.5) z = Math.sign(z || 1) * (B[1] - Math.random() * 3); else x = Math.sign(x || 1) * (B[0] - Math.random() * 3); }
+      const sz = cl < 8 ? [0.35, 0.9, 1.1, 0.7, 0.55, 0.8, 0.6, 0.5][cl] : 0.6 + Math.random() * 1.6;
+      q.setFromAxisAngle(new V3(0, 1, 0), Math.random() * 6.28); s.set(sz, 1, sz * (0.8 + Math.random() * 0.4)); m4.compose(new V3(x, B[2] + i * 0.00002, z), q, s); im.setMatrixAt(i, m4); cells[i] = cl;
+    }
+    geo.setAttribute('aCell', new THREE.InstancedBufferAttribute(cells, 1)); im.receiveShadow = true; im.renderOrder = 1; im.frustumCulled = false; return im;
+  },
+  frame(rdt) {
+    this.t.value += rdt; const id = World.cur && World.cur.id; if (!id || this.cur === id) return; this.cur = id;
+    for (const k in this.built) if (this.built[k].parent) this.built[k].parent.remove(this.built[k]);
+    if (!this.WIN[id]) return; if (!this.built[id]) { const g = new THREE.Group(); const b = this.build(id), c = this.clutter(id); if (b) g.add(b); if (c) g.add(c); g.userData.grass3d = true; this.built[id] = g; } G.scene.add(this.built[id]);
   },
 };
 
@@ -189,18 +320,24 @@ const Grass3D = {
 
 { // hooks: the better grass texture, ground shading in every world, and the per-frame grass
   KT.make.grass = () => Real.grassTex();
+  // galvanised trapezoidal roof deck: ribs every 20 cm (512 px = 2 m), zinc spangle, dust on the flats
+  KT.make.corrugated = () => { const N = 512, Pd = 51.2; return KT.pix(N, N, 5, (x, y, c) => { const t = (x % Pd) / Pd, hgt = t < 0.18 ? t / 0.18 : t < 0.5 ? 1 : t < 0.68 ? 1 - (t - 0.5) / 0.18 : 0, sp = valueNoise(x / 5, y / 5, 501, 0), du = fbm(x / 90, y / 90, 3, 503, 0), v = 172 + sp * 26 - du * 30 - (hgt > 0 && hgt < 1 ? 14 : 0); c[0] = v * 0.97; c[1] = v * 0.99; c[2] = v; return hgt; }); };
   const std = KT.std; KT.std = function (name, o) {
     const m = std.call(this, name, o);
     if (name === 'grass') { m.userData.grass = true; Real.ground(m, true, 0.2); }
-    else if (name === 'asphalt' || name === 'plaster' || name === 'rust') Real.ground(m, true, 0.14);
-    else if (name === 'paving' || name === 'stone' || name === 'brick') Real.ground(m, false, 0.12);
+    else if (name === 'plaster' && o && o.color === 0x85827c) Real.ground(m, true, 0.16, { joints: 6 }); // the factory's concrete floor
+    else if (name === 'asphalt' || name === 'rust') Real.ground(m, true, 0.14);
+    else if (name === 'plaster') Real.ground(m, true, 0.12, { grime: 1 });
+    else if (name === 'stone' || name === 'brick') Real.ground(m, false, 0.12, { grime: 1 });
+    else if (name === 'paving') Real.ground(m, false, 0.12);
+    else if (name === 'facade') { Real.ground(m, false, 0.06, { grime: 1 }); Real.windows(m); }
     return m;
   };
-  const em = window.envMaterials; window.envMaterials = function () { const r = em.apply(this, arguments); const M = ENV.mats; Real.ground(M.floor, false, 0.1); Real.ground(M.concrete, true, 0.16); Real.ground(M.darkConcrete, true, 0.16); Real.ground(M.sand, true, 0.18); Real.ground(M.wall, false, 0.07); return r; };
+  const em = window.envMaterials; window.envMaterials = function () { const r = em.apply(this, arguments); const M = ENV.mats; Real.ground(M.floor, false, 0.1); Real.ground(M.concrete, true, 0.16); Real.ground(M.darkConcrete, true, 0.16); Real.ground(M.sand, true, 0.18); Real.ground(M.wall, false, 0.07, { grime: 1 }); return r; };
   // air: far things fade into the haze of each place (dusty halls, city air, a warm summer valley)
   const HAZE = { lab: [0x9ea6ad, 0.0055], machines: [0x9b948a, 0.0075], city: [0xbac6d2, 0.0042], stairs: [0xcdbfae, 0.0026] };
   const ap = World.apply; World.apply = function () { const r = ap.apply(this, arguments); const h = HAZE[this.cur && this.cur.id]; G.scene.fog = h ? new THREE.FogExp2(h[0], h[1]) : null; if (Game.pipe) Game.pipe.ssr = SHINE[this.cur && this.cur.id] || 0; return r; };
   // how much each world's floor mirrors what stands on it (polished lab vinyl, sealed factory concrete, dry streets, lawn)
   const SHINE = { lab: 1.05, machines: 0.45, city: 0.1, stairs: 0 };
-  const fr = Game.frame; Game.frame = function (now) { if (World.cur && G.scene && !G.scene.fog && HAZE[World.cur.id] && !Grass3D.masking) { const h = HAZE[World.cur.id]; G.scene.fog = new THREE.FogExp2(h[0], h[1]); if (this.pipe) this.pipe.ssr = SHINE[World.cur.id] || 0; } try { Grass3D.frame(Math.min(0.1, Math.max(0, (now - (this.last || now)) / 1000))); } catch (e) { console.warn('grass', e); } return fr.apply(this, arguments); };
+  const fr = Game.frame; Game.frame = function (now) { if (World.cur && G.scene && !G.scene.fog && HAZE[World.cur.id] && !Grass3D.masking) { const h = HAZE[World.cur.id]; G.scene.fog = new THREE.FogExp2(h[0], h[1]); if (this.pipe) this.pipe.ssr = SHINE[World.cur.id] || 0; } const rdt = Math.min(0.1, Math.max(0, (now - (this.last || now)) / 1000)); try { Grass3D.frame(rdt); } catch (e) { console.warn('grass', e); } try { if (G.scene && G.state !== 'menu') Halls.frame(rdt); } catch (e) { console.warn('halls', e); } return fr.apply(this, arguments); };
 }

@@ -14,9 +14,9 @@ function envMaterials() {
   M.hazard = new THREE.MeshStandardMaterial({ map: TEX.hazard, roughness: 0.6 });
   M.mat = new THREE.MeshStandardMaterial({ map: TEX.mat, normalMap: TEX.matNormal, roughness: 0.85 });
   M.steel = new THREE.MeshStandardMaterial({ map: TEX.steel, roughness: 0.35, metalness: 0.85, color: 0xc0c6cc });
-  M.darkSteel = new THREE.MeshStandardMaterial({ color: 0x30353a, roughness: 0.45, metalness: 0.8 });
+  M.darkSteel = new THREE.MeshStandardMaterial({ color: 0x454b51, roughness: 0.5, metalness: 0.6, emissive: 0x0b0c0d });
   M.yellow = new THREE.MeshStandardMaterial({ color: 0xf0b51c, roughness: 0.5, metalness: 0.2 });
-  M.ceiling = new THREE.MeshStandardMaterial({ color: 0x2a2e33, roughness: 0.9 });
+  M.ceiling = KT.std('corrugated', { color: 0xc4c9cc, roughness: 0.6, metalness: 0.15, emissive: 0x23262a }); // galvanised trapezoidal roof deck
   M.light = new THREE.MeshBasicMaterial({ color: new THREE.Color(5.5, 5.4, 5.0) });
   M.window = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.7, 2.1, 2.6) });
   M.accent = new THREE.MeshStandardMaterial({ color: 0x1fb89f, roughness: 0.5 });
@@ -120,7 +120,7 @@ function buildEnvironment(scene) {
   sBox(0, H / 2, D / 2 + 0.5, W + 2, H, 1, M.wall, { tile: 4 });
   sBox(W / 2 + 0.5, H / 2, 0, 1, H, D, M.wall, { tile: 4 });
   sBox(-W / 2 - 0.5, H / 2, 0, 1, H, D, M.wall, { tile: 4 });
-  sBox(0, H + 0.25, 0, W + 2, 0.5, D + 2, M.ceiling, { cast: false });
+  sBox(0, H + 0.25, 0, W + 2, 0.5, D + 2, M.ceiling, { cast: false, tile: 2 });
   // wainscot and accent stripe along walls (visual)
   for (const [x, z, sx, sz] of [[0, -D / 2 + 0.03, W, 0.05], [0, D / 2 - 0.03, W, 0.05], [W / 2 - 0.03, 0, 0.05, D], [-W / 2 + 0.03, 0, 0.05, D]]) {
     sBox(x, 0.6, z, sx, 1.2, sz, M.wainscot, { noPhys: true, cast: false });
@@ -128,9 +128,29 @@ function buildEnvironment(scene) {
   }
   // pilasters
   for (let x = -40; x <= 40; x += 10) { sBox(x, H / 2, -D / 2 + 0.4, 0.8, H, 0.8, M.concrete, { tile: 2 }); sBox(x, H / 2, D / 2 - 0.4, 0.8, H, 0.8, M.concrete, { tile: 2 }); }
-  // ceiling trusses and light panels
-  for (let x = -40; x <= 40; x += 10) sBox(x, H - 0.45, 0, 0.35, 0.9, D, M.darkSteel, { noPhys: true, cast: false });
-  for (let x = -35; x <= 35; x += 10) for (let z = -28; z <= 28; z += 8) sBox(x, H - 0.05, z, 6, 0.08, 0.7, M.light, { noPhys: true, cast: false });
+  // the roof: steel lattice trusses carrying purlins and a corrugated deck, hanging LED high-bays, ducts and sprinkler pipes
+  {
+    const nc = { noPhys: true, cast: false }, galv = new THREE.MeshStandardMaterial({ color: 0xb4babf, roughness: 0.36, metalness: 0.85 }), red = new THREE.MeshStandardMaterial({ color: 0xa3201b, roughness: 0.45, metalness: 0.3 }), xq = a => new Q4().setFromAxisAngle(new V3(1, 0, 0), a);
+    const top = H - 0.3, bot = H - 1.9, P = 3;
+    for (let x = -40; x <= 40; x += 10) {
+      sBox(x, top, 0, 0.3, 0.26, D, M.darkSteel, nc); sBox(x, bot, 0, 0.28, 0.22, D, M.darkSteel, nc);
+      for (let z = -D / 2, i = 0; z < D / 2 - 0.1; z += P, i++) {
+        sBox(x, (top + bot) / 2, z, 0.12, top - bot, 0.12, M.darkSteel, nc);
+        const dy = top - bot, len = Math.hypot(P, dy), a = Math.atan2(dy, P) * (i % 2 ? 1 : -1);
+        sBox(x, (top + bot) / 2, z + P / 2, 0.1, 0.1, len, M.darkSteel, Object.assign({ quat: xq(a) }, nc));
+      }
+    }
+    for (let z = -D / 2 + 1.5; z < D / 2; z += 3) sBox(0, H - 0.1, z, W, 0.16, 0.08, galv, nc);
+    for (let x = -35; x <= 35; x += 10) for (let z = -28; z <= 28; z += 8) {
+      const y = H - 2.75; sBox(x, y + 0.08, z, 5.9, 0.12, 0.8, M.darkSteel, nc); sBox(x, y, z, 5.6, 0.05, 0.62, M.light, nc);
+      for (const s of [-2.6, 2.6]) sBox(x + s, (y + H - 0.1) / 2, z, 0.014, H - 0.1 - y, 0.014, M.darkSteel, nc);
+    }
+    for (const z of [-14, 14]) {
+      const d = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, W - 6, 28, 1), galv); d.rotation.z = Math.PI / 2; d.position.set(0, H - 3.4, z); d.userData.static = true; d.receiveShadow = true; G.scene.add(d);
+      for (let x = -40; x <= 40; x += 4) { sBox(x, H - 3.4, z, 0.06, 1.06, 1.06, M.darkSteel, nc); sBox(x, (H - 2.9 + H) / 2, z, 0.02, 2.9, 0.02, M.darkSteel, nc); }
+    }
+    for (const z of [-24, -8, 8, 24]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, W - 2, 10, 1), red); p.rotation.z = Math.PI / 2; p.position.set(0, H - 0.6, z); p.userData.static = true; G.scene.add(p); for (let x = -42; x <= 42; x += 3) sBox(x, H - 0.72, z, 0.05, 0.16, 0.05, galv, nc); }
+  }
   // clerestory windows
   for (let x = -40; x <= 40; x += 8) { sBox(x, 11.3, -D / 2 + 0.02, 5, 2.2, 0.05, M.window, { noPhys: true, cast: false }); sBox(x, 11.3, D / 2 - 0.02, 5, 2.2, 0.05, M.window, { noPhys: true, cast: false }); }
 
@@ -438,7 +458,7 @@ function buildEnvironment(scene) {
   }
 
   // ---------------- lighting
-  const hemi = new THREE.HemisphereLight(0xdfe9f5, 0x403a33, 0.55);
+  const hemi = new THREE.HemisphereLight(0xdfe9f5, 0x8a857e, 0.6); // the light floor throws light back up at the roof
   scene.add(hemi);
   const sun = G.sun = new THREE.DirectionalLight(0xfff4e6, 2.2);
   sun.castShadow = true;

@@ -316,7 +316,7 @@ function avatarMaterials(tpl) {
   const mats = [head, body];
   if (T.hair && T.hair.map) { // hair cards (some avatars have their hair in the head texture only)
     const hair = new THREE.MeshPhysicalMaterial({
-      map: T.hair.map, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.6, metalness: 0, specularIntensity: 0.5,
+      map: T.hair.map, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.6, metalness: 0, specularIntensity: 0.5,
       sheen: 0.5, sheenRoughness: 0.4, sheenColor: new THREE.Color(0.45, 0.4, 0.35),
     });
     hair.userData.klKey = 'kl-av-hair';

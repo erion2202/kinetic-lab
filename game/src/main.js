@@ -2,7 +2,7 @@
 // ---------------------------------------------------------------------------
 // Boot, game loop, scenarios, settings
 // ---------------------------------------------------------------------------
-const DEFAULT_SETTINGS = { quality: 'high', fov: 80, showFps: true, shake: true, sens: 1, invertY: false, volume: 0.8, physicsRate: 120, maxHumans: 14, blood: true, goreLevel: 2, gore: true, talk: 'voice' };
+const DEFAULT_SETTINGS = { quality: 'low', gfxV: 2, fov: 80, showFps: true, shake: true, sens: 1, invertY: false, volume: 0.8, physicsRate: 120, maxHumans: 14, blood: true, goreLevel: 2, gore: true, talk: 'voice' };
 const QUALITY = {
   low: { pr: 0.75, shadow: 1024, post: false, bloom: false, samples: 0, ao: false, grass: 0 },
   medium: { pr: 1, shadow: 2048, post: true, bloom: true, samples: 0, ao: false, grass: 0.45 },
@@ -13,6 +13,8 @@ const QUALITY = {
 function loadSettings() {
   let s = {};
   try { s = JSON.parse(localStorage.getItem('kineticlab.settings') || '{}') || {}; } catch (e) { s = {}; }
+  // everyone starts on the lowest graphics (once, also those who played before); what they pick afterwards is kept
+  if (s.gfxV !== 2) { s.quality = 'low'; s.gfxV = 2; }
   return Object.assign({}, DEFAULT_SETTINGS, s);
 }
 function saveSettings() { try { localStorage.setItem('kineticlab.settings', JSON.stringify(G.settings)); } catch (e) { /* storage unavailable */ } }
