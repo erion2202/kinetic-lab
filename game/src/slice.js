@@ -690,7 +690,7 @@ const Slice = {
       }
       const art = slPaintSection({ poly: pts, cloth: cl, region: rg, long, side: /L(~|$)/.test(nd.key) ? 1 : /R(~|$)/.test(nd.key) ? -1 : 1, fw, lf, ax, female: h.P.female });
       const mat = Gore.capMat.clone(); mat.userData.rg = rg; mat.map = art.tex; mat.bumpMap = art.tex; mat.bumpScale = pl.torn ? 2.6 : 0.9; if (pl.torn) mat.color.setRGB(0.82, 0.62, 0.6); mat.side = THREE.FrontSide; mat.customProgramCacheKey = () => 'kl-slice-cap';
-      caps.push({ ax, loop: keep, pts, faces, uv: pts.map(art.uv), mat, art, rg, nd, cw, area: q.area, spread, cloth: cl.filter(Boolean).length > cl.length / 2 });
+      caps.push({ ax, loop: keep, pts, faces, uv: (() => { const u = pts.map(art.uv); let a = 1, b = 0, c = 1, d = 0; for (const q of u) { a = Math.min(a, q[0]); b = Math.max(b, q[0]); c = Math.min(c, q[1]); d = Math.max(d, q[1]); } mat.userData.uvb = [a, b, c, d]; return u; })(), mat, art, rg, nd, cw, area: q.area, spread, cloth: cl.filter(Boolean).length > cl.length / 2 });
     }
     return caps;
     function rimSrc(pr2, rm, e) { const s = pr2.eSrc || (pr2.eSrc = new Map()); let v = s.get(e); if (v === undefined) { for (const c of pr2.clusters) for (const q of c.segs) { if (!s.has(q.e1)) s.set(q.e1, q.M); if (!s.has(q.e2)) s.set(q.e2, q.N); } v = s.get(e); } return v; }

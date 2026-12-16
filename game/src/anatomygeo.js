@@ -19,25 +19,26 @@ const agNoise = (v, f) => { const a = Math.sin(v.x * f + 1.3) * Math.sin(v.y * f
 const _agY = new V3(0, 1, 0);
 function agOrient(g, a, b) { const d = b.clone().sub(a), L = d.length(); g.applyQuaternion(new Q4().setFromUnitVectors(_agY, d.multiplyScalar(1 / L))); g.translate(a.x, a.y, a.z); return g; }
 // a bone of revolution from a to b; prof: [[t 0..1, radius], ...]
-function agLathe(a, b, prof, seg) { const L = a.distanceTo(b), pts = prof.map(([t, r]) => new THREE.Vector2(Math.max(1e-4, r), t * L)); return agOrient(new THREE.LatheGeometry(pts, seg || 12), a, b); }
+function agLathe(a, b, prof, seg) { const L = a.distanceTo(b), pts = prof.map(([t, r]) => new THREE.Vector2(Math.max(1e-4, r), t * L)); return agOrient(new THREE.LatheGeometry(pts, Math.max(6, Math.round((seg || 12) * 0.6))), a, b); }
 // a tube along points whose radius follows rf(t)
 function agTube(pts, rf, segs, rad) {
+  segs = Math.max(3, Math.round(segs * 0.55)); rad = Math.max(5, Math.round(rad * 0.7));
   const cu = new THREE.CatmullRomCurve3(pts), fr = cu.computeFrenetFrames(segs, false), pos = [], idx = [], R = typeof rf === 'function' ? rf : () => rf;
   for (let i = 0; i <= segs; i++) { const t = i / segs, p = cu.getPointAt(t), N = fr.normals[i], B = fr.binormals[i], r = R(t); for (let j = 0; j <= rad; j++) { const q = j / rad * Math.PI * 2, c = Math.cos(q), s = Math.sin(q); pos.push(p.x + (N.x * c + B.x * s) * r, p.y + (N.y * c + B.y * s) * r, p.z + (N.z * c + B.z * s) * r); } }
   for (let i = 0; i < segs; i++) for (let j = 0; j < rad; j++) { const a = i * (rad + 1) + j, b = a + rad + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 // a rounded lump: unit sphere, deformed by f(v) (unit coordinates), scaled by r, moved to c
-function agBlob(c, r, f, ws, hs) { const g = new THREE.SphereGeometry(1, ws || 22, hs || 16), p = g.attributes.position, v = new V3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); if (f) f(v); p.setXYZ(i, c.x + v.x * r[0], c.y + v.y * r[1], c.z + v.z * r[2]); } g.computeVertexNormals(); return g; }
+function agBlob(c, r, f, ws, hs) { const g = new THREE.SphereGeometry(1, Math.max(8, Math.round((ws || 22) * 0.6)), Math.max(6, Math.round((hs || 16) * 0.6))), p = g.attributes.position, v = new V3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); if (f) f(v); p.setXYZ(i, c.x + v.x * r[0], c.y + v.y * r[1], c.z + v.z * r[2]); } g.computeVertexNormals(); return g; }
 function agBox(c, s, q) { const g = new THREE.BoxGeometry(s[0], s[1], s[2]); if (q) g.applyQuaternion(q); g.translate(c.x, c.y, c.z); return g; }
 const agQ = (x, y, z) => new Q4().setFromEuler(new THREE.Euler(x || 0, y || 0, z || 0, 'YXZ'));
 // one mesh from many pieces, each with a colour (or a colour function of the vertex)
 function agMerge(list) {
-  let n = 0; const items = list.map(e => { const g = e.g.index ? e.g.toNonIndexed() : e.g; if (!g.attributes.normal) g.computeVertexNormals(); n += g.attributes.position.count; return { g, src: e.g, c: e.c, j: e.j === undefined ? 0.12 : e.j }; });
+  let n = 0; const items = list.map(e => { const g = e.g.index ? e.g.toNonIndexed() : e.g; if (!g.attributes.normal) g.computeVertexNormals(); n += g.attributes.position.count; return { g, src: e.g, c: e.c, j: e.j === undefined ? 0.12 : e.j, bl: e.bl }; });
   const P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3), v = new V3(), col = new THREE.Color(); let o = 0;
   for (const e of items) {
     const p = e.g.attributes.position, nn = e.g.attributes.normal;
-    for (let i = 0; i < p.count; i++, o++) { v.fromBufferAttribute(p, i); P[o * 3] = v.x; P[o * 3 + 1] = v.y; P[o * 3 + 2] = v.z; N[o * 3] = nn.getX(i); N[o * 3 + 1] = nn.getY(i); N[o * 3 + 2] = nn.getZ(i); if (typeof e.c === 'function') e.c(v, col); else col.copy(typeof e.c === 'string' ? agCol(e.c) : e.c); if (e.j) col.multiplyScalar(1 + (agHash(v) - 0.5) * e.j); if (e.bl) col.lerp(agCol('#3e0504'), 0.8 * smoothstep(0.55, 0.9, agNoise(v, 140) * 0.55 + agNoise(v, 33) * 0.55)); C[o * 3] = col.r; C[o * 3 + 1] = col.g; C[o * 3 + 2] = col.b; }
+    for (let i = 0; i < p.count; i++, o++) { v.fromBufferAttribute(p, i); P[o * 3] = v.x; P[o * 3 + 1] = v.y; P[o * 3 + 2] = v.z; N[o * 3] = nn.getX(i); N[o * 3 + 1] = nn.getY(i); N[o * 3 + 2] = nn.getZ(i); if (typeof e.c === 'function') e.c(v, col); else col.copy(typeof e.c === 'string' ? agCol(e.c) : e.c); if (e.j) col.multiplyScalar(1 + (agHash(v) - 0.5) * e.j); if (e.bl) { col.lerp(agCol('#6d0806'), 0.62 * smoothstep(0.46, 0.8, agNoise(v, 140) * 0.55 + agNoise(v, 33) * 0.55)); if (agNoise(v, 410) > 0.84) col.lerp(agCol('#220201'), 0.7); } C[o * 3] = col.r; C[o * 3 + 1] = col.g; C[o * 3 + 2] = col.b; }
     if (e.g !== e.src) e.g.dispose(); e.src.dispose();
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); return g;
@@ -46,7 +47,7 @@ function agMerge(list) {
 // ---------------------------------------------------------------- the person
 function anBuildBody(h) {
   const def = h.def, P = def.parts, J = {}, s = (h.P && h.P.s) || 1, fem = !!(h.P && h.P.female); def.joints.forEach(j => J[j.name] = j.pos.clone());
-  const bones = {}, organs = {}, B = (part, g, c, j) => (bones[part] = bones[part] || []).push({ g, c, j }), O = (part, g, c, j) => (organs[part] = organs[part] || []).push({ g, c, j, bl: 1 });
+  const bones = {}, organs = {}, flesh = {}, F = (part, g, c, j) => (flesh[part] = flesh[part] || []).push({ g, c, j: j === undefined ? 0.1 : j, bl: 1 }), B = (part, g, c, j) => (bones[part] = bones[part] || []).push({ g, c, j }), O = (part, g, c, j) => (organs[part] = organs[part] || []).push({ g, c, j, bl: 1 });
   const ch = P.chest.shapes[0].h, ab = P.abdomen.shapes[0].h, pv = P.pelvis.shapes[0].h, cp = P.chest.pos, ap = P.abdomen.pos, pp = P.pelvis.pos;
   const partAtY = y => y < J.spine1.y ? 'pelvis' : y < J.spine2.y ? 'abdomen' : y < J.neck.y ? 'chest' : 'head';
   // a tube that runs through several parts is cut where it crosses from one to the next
@@ -60,12 +61,12 @@ function anBuildBody(h) {
   for (let i = 0; i < NV; i++) {
     const t = 1 - (i + 0.5) / NV, p = sp.getPointAt(t), tg = sp.getTangentAt(t), q = new Q4().setFromUnitVectors(_agY, tg), reg = i < 7 ? 'C' : i < 19 ? 'T' : 'L';
     const r = (reg === 'C' ? 0.0085 + i * 0.0004 : reg === 'T' ? 0.0105 + (i - 7) * 0.0004 : 0.016 + (i - 19) * 0.0011) * s, hgt = (reg === 'C' ? 0.011 : reg === 'T' ? 0.016 : 0.021) * s, part = partAtY(p.y), bc = boneCol();
-    const body = new THREE.CylinderGeometry(r, r * 1.04, hgt, 14, 1); body.applyQuaternion(q); body.translate(p.x, p.y, p.z); B(part, body, bc);
+    const body = new THREE.CylinderGeometry(r, r * 1.04, hgt, 9, 1); body.applyQuaternion(q); body.translate(p.x, p.y, p.z); B(part, body, bc);
     const back = new V3(0, 0, -1).applyQuaternion(q);
-    const arch = new THREE.TorusGeometry(r * 0.62, r * 0.2, 6, 14); arch.rotateX(Math.PI / 2); arch.applyQuaternion(q); const ac = p.clone().addScaledVector(back, r * 1.35); arch.translate(ac.x, ac.y, ac.z); B(part, arch, bc);
+    const arch = new THREE.TorusGeometry(r * 0.62, r * 0.2, 4, 9); arch.rotateX(Math.PI / 2); arch.applyQuaternion(q); const ac = p.clone().addScaledVector(back, r * 1.35); arch.translate(ac.x, ac.y, ac.z); B(part, arch, bc);
     const spin = agBox(new V3(), [r * 0.35, hgt * 0.75, r * (reg === 'C' ? 1.4 : 2.1)], q.clone().multiply(agQ(reg === 'T' ? -0.6 : -0.25, 0, 0))); const sc = p.clone().addScaledVector(back, r * (reg === 'C' ? 2.4 : 3.0)).add(new V3(0, reg === 'T' ? -hgt * 0.5 : 0, 0)); spin.translate(sc.x, sc.y, sc.z); B(part, spin, bc);
     for (const sx of [1, -1]) { const tr = agBox(new V3(), [r * (reg === 'L' ? 1.9 : 1.5), hgt * 0.4, r * 0.45], q); const tc = p.clone().addScaledVector(back, r * 1.2).add(new V3(sx * r * 1.45, 0, 0)); tr.translate(tc.x, tc.y, tc.z); B(part, tr, bc); }
-    if (i < NV - 1) { const t2 = 1 - (i + 1) / NV, d = sp.getPointAt(t2), dc = new THREE.CylinderGeometry(r * 0.98, r * 0.98, hgt * 0.32, 14); dc.applyQuaternion(new Q4().setFromUnitVectors(_agY, sp.getTangentAt(t2))); dc.translate(d.x, d.y, d.z); B(partAtY(d.y), dc, 'disc', 0.05); }
+    if (i < NV - 1) { const t2 = 1 - (i + 1) / NV, d = sp.getPointAt(t2), dc = new THREE.CylinderGeometry(r * 0.98, r * 0.98, hgt * 0.32, 9, 1, true); dc.applyQuaternion(new Q4().setFromUnitVectors(_agY, sp.getTangentAt(t2))); dc.translate(d.x, d.y, d.z); B(partAtY(d.y), dc, 'disc', 0.05); }
   }
   // sacrum (a curved wedge) and tailbone
   { const top = sp.getPointAt(0), sh = new THREE.Shape(); sh.moveTo(-0.052 * s, 0); sh.lineTo(0.052 * s, 0); sh.quadraticCurveTo(0.03 * s, -0.06 * s, 0.008 * s, -0.11 * s); sh.lineTo(-0.008 * s, -0.11 * s); sh.quadraticCurveTo(-0.03 * s, -0.06 * s, -0.052 * s, 0);
@@ -74,13 +75,13 @@ function anBuildBody(h) {
 
   // ---------------- ribcage: 12 pairs that sweep round and down, cartilage to the breastbone (1-7), to the rib above (8-10), floating (11-12)
   const stTop = new V3(0, J.neck.y - 0.03 * s, ch[2] * 0.92), stBot = new V3(0, cp.y - ch[1] * 0.62, ch[2] * 1.0), stAt = k => stTop.clone().lerp(stBot, k);
-  const ribEnd = [];
+  const ribEnd = [], ribPath = {};
   for (let i = 0; i < 12; i++) {
     const t = 1 - (7 + i + 0.5) / NV, v0 = sp.getPointAt(t), w = Math.sin(Math.PI * Math.min(1, (i + 1.2) / 15)), rx = ch[0] * (0.36 + 0.66 * w), rz = ch[2] * (0.55 + 0.42 * w), zc = v0.z + rz * 0.98, drop = (0.045 + i * 0.011) * s, reach = i < 7 ? 0.88 : i < 10 ? 0.8 - (i - 7) * 0.05 : 0.45 + (i - 10) * 0.08;
     for (const sx of [1, -1]) {
       const pts = []; for (let k = 0; k <= 12; k++) { const f = k / 12, a = 0.18 + f * Math.PI * reach; pts.push(new V3(sx * (rx * Math.sin(a) + 0.012 * s), v0.y + 0.004 + 0.012 * s * Math.sin(f * Math.PI * 0.6) - drop * Math.pow(f, 1.6) - (k === 0 ? 0 : 0.004 * s), zc - rz * Math.cos(a))); }
       pts.unshift(v0.clone().add(new V3(sx * 0.012 * s, 0.002, -0.006 * s)));
-      B('chest', agTube(pts, f => (0.0042 + 0.0012 * Math.sin(f * Math.PI)) * s, 26, 7), boneCol());
+      B('chest', agTube(pts, f => (0.0042 + 0.0012 * Math.sin(f * Math.PI)) * s, 26, 7), boneCol()); ribPath[i + (sx > 0 ? 'L' : 'R')] = pts;
       const e = pts[pts.length - 1]; ribEnd.push({ i, sx, e });
       if (i < 7) { const to = stAt(0.08 + i * 0.13).add(new V3(sx * 0.014 * s, 0, -0.004 * s)); B('chest', agTube([e, e.clone().lerp(to, 0.45).add(new V3(sx * 0.008 * s, 0.003 * s, 0.006 * s)), to], 0.0032 * s, 10, 6), 'cart', 0.04); }
       else if (i < 10) { const up = ribEnd.find(q => q.i === i - 1 && q.sx === sx); if (up) B('chest', agTube([e, e.clone().lerp(up.e, 0.5).add(new V3(sx * -0.004 * s, 0, 0.004 * s)), up.e.clone().add(new V3(sx * -0.006 * s, -0.002 * s, 0))], 0.0028 * s, 10, 6), 'cart', 0.04); }
@@ -179,9 +180,9 @@ function anBuildBody(h) {
   }
 
   // ---------------- organs of the chest: lungs with lobes, heart with its great vessels, windpipe, gullet
-  const lungC = sx => new V3(sx * ch[0] * 0.42, cp.y + 0.012 * s, -0.008 * s);
+  const lungC = sx => new V3(sx * ch[0] * 0.47, cp.y + 0.018 * s, -0.012 * s);
   for (const sx of [1, -1]) {
-    const c = lungC(sx), r = [ch[0] * 0.36, ch[1] * 0.7, ch[2] * 0.6];
+    const c = lungC(sx), r = [ch[0] * 0.31, ch[1] * 0.64, ch[2] * 0.54];
     const g = agBlob(c, r, v => {
       const k = (v.y + 1) / 2, top = Math.max(0, k - 0.62) / 0.38; v.x *= (0.55 + 0.45 * Math.sin(Math.min(1, k * 1.25) * Math.PI * 0.5 + 0.35)) * (1 - 0.45 * top * top); v.z *= (0.6 + 0.4 * Math.sin(Math.min(1, k * 1.2) * Math.PI * 0.5 + 0.4)) * (1 - 0.4 * top * top);
       if (v.y < -0.55) v.y = -0.55 - (v.y + 0.55) * 0.35 * (1 - 0.6 * (1 - Math.abs(v.x))); // the base sits on the dome of the diaphragm
@@ -191,8 +192,8 @@ function anBuildBody(h) {
     O('chest', g, (v, col) => { const u = (v.y - c.y) / r[1], fiss = Math.abs(u + (v.z - c.z) / r[2] * 0.8 - 0.1); col.copy(agCol('lung')).lerp(agCol('lungDark'), agNoise(v, 420) * 0.55 * agNoise(v, 90)).multiplyScalar(fiss < 0.04 ? 0.55 : 1); }, 0.08);
   }
   // heart: a blunt cone pointing down, left and forward, with atria, ventricles, fat and coronary vessels
-  const hcen = new V3(ch[0] * 0.13, cp.y - ch[1] * 0.28, ch[2] * 0.26), apex = new V3(0.55, -0.62, 0.55).normalize();
-  O('chest', agBlob(hcen, [0.048 * s, 0.058 * s, 0.044 * s], v => { const d = v.dot(apex); v.multiplyScalar(1 - 0.42 * Math.max(0, d) * Math.max(0, d)); v.addScaledVector(apex, 0.22 * Math.max(0, d)); if (v.y > 0.55) v.y = 0.55 + (v.y - 0.55) * 0.6; }, 30, 22),
+  const hcen = new V3(ch[0] * 0.1, cp.y - ch[1] * 0.3, ch[2] * 0.3), apex = new V3(0.55, -0.62, 0.55).normalize();
+  O('chest', agBlob(hcen, [0.042 * s, 0.052 * s, 0.039 * s], v => { const d = v.dot(apex); v.multiplyScalar(1 - 0.42 * Math.max(0, d) * Math.max(0, d)); v.addScaledVector(apex, 0.22 * Math.max(0, d)); if (v.y > 0.55) v.y = 0.55 + (v.y - 0.55) * 0.6; }, 30, 22),
     (v, col) => { const u = v.clone().sub(hcen).normalize(); col.copy(agCol('heart')).lerp(agCol('heartFat'), Math.max(0, agNoise(v, 160) - 0.55) * 2.2 * Math.max(0, u.y + 0.2)); }, 0.1);
   for (const sx of [1, -1]) O('chest', agBlob(hcen.clone().add(new V3(sx * 0.03 * s, 0.035 * s, -0.012 * s)), [0.024 * s, 0.02 * s, 0.022 * s]), sx > 0 ? '#6d1a1c' : '#5c2442', 0.1);
   for (const k of [0, 1]) { const pts = []; for (let i = 0; i <= 10; i++) { const t = i / 10, a = t * 2.2; pts.push(hcen.clone().add(new V3((k ? 0.03 : -0.01) * s + Math.sin(a) * 0.02 * s, 0.03 * s - t * 0.07 * s, 0.038 * s - (1 - Math.cos(a)) * 0.012 * s))); } O('chest', agTube(pts, 0.0022 * s, 16, 5), 'coronary', 0.05); }
@@ -212,16 +213,16 @@ function anBuildBody(h) {
   const car = new V3(0, cp.y + 0.03 * s, -0.004 * s), trTop = new V3(0, J.neck.y + 0.05 * s, 0.012 * s);
   split([trTop, trTop.clone().lerp(car, 0.5).add(new V3(0, 0, 0.004 * s)), car], 0.0095 * s, (v, c) => c.copy(agCol('trachea')).multiplyScalar(Math.sin(v.y * 1300) > 0.2 ? 1 : 0.8), O, 10);
   for (const sx of [1, -1]) O('chest', agTube([car, car.clone().add(new V3(sx * 0.02 * s, -0.012 * s, -0.002 * s)), lungC(sx).add(new V3(-sx * ch[0] * 0.12, 0.0, -0.004 * s))], t => (0.0072 - 0.003 * t) * s, 10, 7), (v, c) => c.copy(agCol('trachea')).multiplyScalar(Math.sin((v.x + v.y) * 1300) > 0.2 ? 1 : 0.8), 0.04);
-  const stoTop = new V3(ab[0] * 0.18, ap.y + ab[1] * 0.95, ab[2] * 0.05);
+  const stoTop = new V3(ab[0] * 0.3, ap.y + ab[1] * 1.0, ab[2] * 0.05);
   split([trTop.clone().add(new V3(0, -0.01 * s, -0.016 * s)), new V3(0.004 * s, cp.y, -0.022 * s), new V3(0.01 * s, J.spine2.y + 0.02 * s, -0.01 * s), stoTop], 0.0065 * s, 'esoph', O, 8);
 
   // ---------------- organs of the belly: liver and gallbladder, stomach and the duodenum, spleen, pancreas, kidneys, guts, bladder
-  const lc = new V3(-ab[0] * 0.28, ap.y + ab[1] * 0.75, ab[2] * 0.12);
-  O('abdomen', agBlob(lc, [ab[0] * 0.78, ab[1] * 0.6, ab[2] * 0.72], v => { const t = (v.x + 1) / 2; v.y *= 1.15 - 0.85 * t; v.z *= 1.05 - 0.55 * t; if (v.y < -0.2) v.y = -0.2 + (v.y + 0.2) * 0.4; v.y += 0.15 * v.x; }, 30, 20), (v, c) => c.copy(agCol('liver')).multiplyScalar(0.85 + 0.3 * agNoise(v, 200)), 0.08);
+  const lc = new V3(-ab[0] * 0.4, ap.y + ab[1] * 0.95, ab[2] * 0.12);
+  O('abdomen', agBlob(lc, [ab[0] * 0.58, ab[1] * 0.48, ab[2] * 0.6], v => { const t = (v.x + 1) / 2; v.y *= 1.15 - 0.85 * t; v.z *= 1.05 - 0.55 * t; if (v.y < -0.2) v.y = -0.2 + (v.y + 0.2) * 0.4; v.y += 0.15 * v.x; }, 30, 20), (v, c) => c.copy(agCol('liver')).multiplyScalar(0.85 + 0.3 * agNoise(v, 200)), 0.08);
   O('abdomen', agBlob(lc.clone().add(new V3(ab[0] * 0.05, -ab[1] * 0.45, ab[2] * 0.45)), [0.011 * s, 0.022 * s, 0.011 * s], v => { v.y *= 1 - 0.3 * Math.max(0, v.y); }), 'gall', 0.08);
   // stomach: a J from the gullet, swelling left and down, narrowing to the exit, then the C of the duodenum
   const stom = [stoTop, stoTop.clone().add(new V3(ab[0] * 0.32, -ab[1] * 0.15, 0.012 * s)), stoTop.clone().add(new V3(ab[0] * 0.42, -ab[1] * 0.7, 0.03 * s)), stoTop.clone().add(new V3(ab[0] * 0.15, -ab[1] * 1.15, 0.045 * s)), stoTop.clone().add(new V3(-ab[0] * 0.15, -ab[1] * 1.0, 0.035 * s)), stoTop.clone().add(new V3(-ab[0] * 0.28, -ab[1] * 0.8, 0.02 * s))];
-  O('abdomen', agTube(stom, t => (t < 0.15 ? 0.012 + t / 0.15 * 0.026 : 0.038 - 0.027 * Math.pow((t - 0.15) / 0.85, 1.3)) * s, 40, 14), (v, c) => c.copy(agCol('stomach')).multiplyScalar(0.88 + 0.22 * agNoise(v, 500)), 0.06);
+  O('abdomen', agTube(stom, t => (t < 0.15 ? 0.011 + t / 0.15 * 0.02 : 0.031 - 0.021 * Math.pow((t - 0.15) / 0.85, 1.3)) * s, 40, 14), (v, c) => c.copy(agCol('stomach')).multiplyScalar(0.88 + 0.22 * agNoise(v, 500)), 0.06);
   const duo = stom[stom.length - 1], duoPts = [duo, duo.clone().add(new V3(-0.018 * s, -0.012 * s, -0.012 * s)), duo.clone().add(new V3(-0.022 * s, -0.05 * s, -0.018 * s)), duo.clone().add(new V3(0.005 * s, -0.065 * s, -0.016 * s)), duo.clone().add(new V3(0.03 * s, -0.055 * s, -0.012 * s))];
   O('abdomen', agTube(duoPts, 0.0105 * s, 20, 8), 'gut', 0.06);
   O('abdomen', agTube([duoPts[2].clone().add(new V3(0.008 * s, 0.006 * s, -0.01 * s)), new V3(ab[0] * 0.1, ap.y + ab[1] * 0.25, -ab[2] * 0.2), new V3(ab[0] * 0.55, ap.y + ab[1] * 0.5, -ab[2] * 0.35)], t => (0.011 - 0.005 * t + 0.002 * Math.sin(t * 40)) * s, 24, 8), 'pancreas', 0.12);
@@ -238,15 +239,32 @@ function anBuildBody(h) {
   split(colon, t => (0.017 * (t > 0.85 ? 0.75 : 1) * (1 + 0.16 * Math.sin(t * 160))) * s, (v, c) => c.copy(agCol('colon')).multiplyScalar(0.88 + 0.2 * agNoise(v, 400)), O, 12);
   O('pelvis', agTube([colon[0], colon[0].clone().add(new V3(0.008 * s, -0.01 * s, 0.006 * s)), colon[0].clone().add(new V3(0.004 * s, -0.022 * s, 0.01 * s))], 0.004 * s, 6, 6), 'colon', 0.05); // appendix
   // small bowel: a long coil filling the middle, inside the frame of the large bowel
-  { let seed = (h.seed || 7) % 9973; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; const pts = [], c0 = new V3(0, (bY0 + bY1) / 2 - 0.005 * s, ab[2] * 0.3), ext = new V3(ab[0] * 0.42, (bY1 - bY0) * 0.36, ab[2] * 0.36); let p = c0.clone().add(new V3(ext.x * 0.6, ext.y * 0.8, 0)), d = new V3(-1, 0, 0);
+  { let seed = (h.seed || 7) % 9973; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; const pts = [], c0 = new V3(0, (bY0 + bY1) / 2 - 0.012 * s, ab[2] * 0.32), ext = new V3(ab[0] * 0.32, (bY1 - bY0) * 0.28, ab[2] * 0.3); let p = c0.clone().add(new V3(ext.x * 0.6, ext.y * 0.8, 0)), d = new V3(-1, 0, 0);
     for (let i = 0; i < 230; i++) { pts.push(p.clone()); d.add(new V3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(1.1)); const off = p.clone().sub(c0); for (const ax of ['x', 'y', 'z']) if (Math.abs(off[ax]) > ext[ax]) d[ax] -= Math.sign(off[ax]) * 0.9; d.normalize(); p.addScaledVector(d, 0.014 * s); }
-    split(pts, 0.0104 * s, (v, c) => c.copy(agCol('gut')).multiplyScalar(0.85 + 0.25 * agNoise(v, 350)), O, 9); }
+    split(pts, 0.0092 * s, (v, c) => c.copy(agCol('gut')).multiplyScalar(0.85 + 0.25 * agNoise(v, 350)), O, 9); }
 
-  // ---------------- one mesh of bones and one of organs per body part
+  // ---------------- flesh: what fills the body round the organs (shown when the body is cut open, not in X-ray)
+  const musc = (v, c) => c.copy(agCol('#7d1a13')).multiplyScalar(0.8 + 0.35 * Math.abs(Math.sin((v.x * 3 + v.y * 9 + v.z * 2) * 180)) * 0.6 + 0.12 * agNoise(v, 300));
+  // muscle between the ribs: a sheet from each rib to the next, so the chest wall is solid
+  const sheet = (a, b, part, col, n) => { const ca = new THREE.CatmullRomCurve3(a), cb = new THREE.CatmullRomCurve3(b), pos = [], idx = []; n = n || 14; for (let k = 0; k <= n; k++) { const t = k / n, p = ca.getPointAt(t), q = cb.getPointAt(t); pos.push(p.x, p.y, p.z, q.x, q.y, q.z); } for (let k = 0; k < n; k++) { const o = k * 2; idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); F(part, g, col); };
+  for (const L of ['L', 'R']) for (let i = 0; i < 11; i++) { const a = ribPath[i + L], b = ribPath[i + 1 + L]; if (!a || !b) continue; const m = Math.min(a.length, b.length); sheet(a.slice(1, i < 9 ? m : Math.max(4, m - 4)), b.slice(1, i < 9 ? m : Math.max(4, m - 4)), 'chest', musc); }
+  // diaphragm: the muscle dome between chest and belly
+  { const dy = J.spine2.y + 0.012 * s, g = new THREE.SphereGeometry(1, 20, 8, 0, Math.PI * 2, 0, Math.PI * 0.42); g.scale(ch[0] * 0.86, 0.065 * s, ch[2] * 0.86); g.translate(0, dy - 0.025 * s, 0.004 * s); F('chest', g, (v, c) => c.copy(agCol('#8a2219')).lerp(agCol('#c9b8a0'), Math.max(0, 1 - Math.hypot(v.x, v.z - 0.01) / (0.03 * s)) * 0.6)); }
+  // the long back muscles beside the spine, the hip muscles to the thighs, the straight belly muscles in front
+  for (const sx of [1, -1]) {
+    const L = sx > 0 ? 'L' : 'R', back = []; for (let k = 0; k <= 10; k++) { const q = sp.getPointAt(0.04 + k / 10 * 0.62); back.push(new V3(sx * 0.03 * s, q.y, q.z - 0.026 * s)); }
+    split(back, t => (0.024 - 0.008 * t) * s, musc, F, 9);
+    split([new V3(sx * 0.022 * s, J.spine1.y + 0.01 * s, sp.getPointAt(0.2).z + 0.02 * s), new V3(sx * 0.045 * s, pp.y, 0.0), J['hip' + L].clone().add(new V3(-sx * 0.02 * s, -0.04 * s, 0.025 * s))], t => (0.02 - 0.006 * t) * s, musc, F, 8);
+    const front = [stBot.clone().add(new V3(sx * 0.035 * s, 0.02 * s, -0.008 * s)), new V3(sx * 0.04 * s, ap.y, ab[2] * 0.9), new V3(sx * 0.035 * s, pp.y + 0.02 * s, pv[2] * 0.82), new V3(sx * 0.012 * s, J.hipL.y - 0.02 * s, pv[2] * 0.6)];
+    split(front, 0.012 * s, musc, F, 8);
+  }
+  // fat: the apron hanging in front of the bowel, and fat round the kidneys
+  for (let k = 0; k < 9; k++) { const x = (k % 3 - 1) * ab[0] * 0.38, y = ap.y - ab[1] * (0.1 + Math.floor(k / 3) * 0.55), g = agBlob(new V3(x, y, ab[2] * 0.62), [ab[0] * 0.24, ab[1] * 0.34, 0.012 * s], v => { v.z += 0.3 * Math.sin(v.x * 5 + k); }, 12, 10); F(partAtY(y), g, (v, c) => { c.copy(agCol('#d8c08c')).lerp(agCol('#b98f5c'), agNoise(v, 200) * 0.6).lerp(agCol('#c98a78'), 0.25); if (agNoise(v, 70) > 0.68) c.lerp(agCol('#8e2620'), 0.55); }); }
+  // ---------------- one mesh of bones, one of organs and one of flesh per body part
   const out = {};
-  for (const part of new Set([...Object.keys(bones), ...Object.keys(organs)])) {
-    const pos = P[part].pos, gb = bones[part] && agMerge(bones[part]), go = organs[part] && agMerge(organs[part]);
-    if (gb) gb.translate(-pos.x, -pos.y, -pos.z); if (go) go.translate(-pos.x, -pos.y, -pos.z); out[part] = { bone: gb, organ: go };
+  for (const part of new Set([...Object.keys(bones), ...Object.keys(organs), ...Object.keys(flesh)])) {
+    const pos = P[part].pos, gb = bones[part] && agMerge(bones[part]), go = organs[part] && agMerge(organs[part]), gf = flesh[part] && agMerge(flesh[part]);
+    for (const g of [gb, go, gf]) if (g) g.translate(-pos.x, -pos.y, -pos.z); out[part] = { bone: gb, organ: go, flesh: gf };
   }
   return out;
 }
