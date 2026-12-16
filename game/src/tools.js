@@ -235,6 +235,9 @@ const Grabber = {
         A.body.velocity.x += d.x * dv; A.body.velocity.y += d.y * dv; A.body.velocity.z += d.z * dv;
       }
       SFX.whoosh(G.player.eyePos(), 0.3, 0.6);
+    } else if (!A.body.removed) { // letting go only drops it: the speed of the drag is not passed on as a throw
+      const calm = (o) => { if (o.type !== CANNON.Body.DYNAMIC) return; const v = o.velocity, s = Math.hypot(v.x, v.y, v.z), w = o.angularVelocity, ws = Math.hypot(w.x, w.y, w.z); if (s > 1.2) { const k = 1.2 / s; v.x *= k; v.y *= k; v.z *= k; } if (ws > 3) { const k = 3 / ws; w.x *= k; w.y *= k; w.z *= k; } };
+      if (A.human) { for (const p of A.human.partList) calm(p.body); } else calm(A.body);
     }
     if (A.human) A.human.setHeld(false);
     this.active = null;

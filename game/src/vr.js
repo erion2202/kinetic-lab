@@ -167,7 +167,10 @@ const VR = {
     if (this.wrist) return; const P = () => G.player, props = () => SPAWN_ITEMS.filter(i => i.kind === 'prop');
     const slow = () => G.timeScale >= 1 ? 'off' : G.timeScale > 0.15 ? '25%' : '10%';
     this.item = this.item || 0;
-    this.wrist = this.panel('Tools', 0.24, 0.36, () => [
+    const freezeAll = (on) => { if (G.physicsFrozen) { toast('Time is frozen - turn freeze time off first'); return; } let n = 0; for (const h of G.humans) if (!h.removed) { for (const t of h.partList) setFrozen(t.body, on); n++; } if (on && Grabber.active && Grabber.active.human) Grabber.release(false); toast(n + (n === 1 ? ' person ' : ' people ') + (on ? 'frozen' : 'unfrozen')); };
+    this.wrist = this.panel('Tools', 0.24, 0.42, () => [
+      { t: () => 'Freeze everyone', f: () => freezeAll(true) },
+      { t: () => 'Unfreeze everyone', f: () => freezeAll(false) },
       { t: () => 'Spawn a person', f: () => Game.spawnHumanAhead() },
       { t: () => 'People across the map', f: () => Game.spawnRandom(5) },
       { t: () => 'Item:  ' + (props()[this.item % props().length] || {}).name + '   (next)', f: () => { this.item = (this.item + 1) % props().length; } },
@@ -221,9 +224,12 @@ const VR = {
     if (gr) {
       const tx = gr.axes[2] !== undefined ? gr.axes[2] : gr.axes[0]; if (Math.abs(tx) > 0.7 && !this.turnHeld) { this.turnHeld = true; this.yaw -= Math.sign(tx) * Math.PI / 6; } else if (Math.abs(tx) < 0.3) this.turnHeld = false;
       const tr = this.edge('rt', gr.buttons[0] && gr.buttons[0].value > 0.55), gp = this.edge('rg', gr.buttons[1] && gr.buttons[1].pressed), bb = this.edge('b', gr.buttons[5] && gr.buttons[5].pressed);
-      if (tr === 1) { if (!this.click() && !paused && P.tool.primaryDown) { P.tool.primaryDown(); this.buzz('R', P.tool.muz ? 0.7 : 0.25, P.tool.muz ? 50 : 25); } }
-      if (tr === -1 && P.tool.primaryUp) P.tool.primaryUp();
-      if (!paused) { if (gp === 1) Grabber.start(); if (gp === -1 && Grabber.active) Grabber.release(true); }
+      if (tr === 1) { if (this.click()) this.trHeld = false; else if (!paused && Grabber.active) { this.freezeHeld(); this.trHeld = false; } else if (!paused && P.tool.primaryDown) { P.tool.primaryDown(); this.trHeld = true; this.buzz('R', P.tool.muz ? 0.7 : 0.25, P.tool.muz ? 50 : 25); } }
+      if (tr === -1 && this.trHeld && P.tool.primaryUp) { P.tool.primaryUp(); this.trHeld = false; }
+      if (!paused) {
+        if (gp === 1) { Grabber.start(); const A = Grabber.active; if (A && A.human) { let n = 0; for (const t of A.human.partList) if (t.body.frozen) { setFrozen(t.body, false); n++; } if (n) toast(A.human.name + ' unfrozen'); } }
+        if (gp === -1 && Grabber.active) Grabber.release(false); // just let go: no throw
+      }
       K.Space = !paused && !!(gr.buttons[4] && gr.buttons[4].pressed);
       if (bb === 1 && !paused) P.nextTool(1);
     }
@@ -232,6 +238,13 @@ const VR = {
       if (x === 1) this.toggleWrist();
       if (y === 1) this.toggleGame();
     }
+  },
+  // trigger while holding: the person (or object) stays frozen right where your hand has it
+  freezeHeld() {
+    const A = Grabber.active; if (!A) return;
+    if (A.human) { const H = A.human; Grabber.release(false); for (const t of H.partList) setFrozen(t.body, true); FX.ring(toT(A.body.position), new V3(0, 1, 0), 0.4, 0.3, [0.6, 1.8, 3.4]); SFX.click(1500); toast(H.name + ' frozen in place  (grab to unfreeze)'); }
+    else Grabber.freezeHeld();
+    this.buzz('R', 0.5, 40);
   },
   buzz(s, k, ms) { try { const g = this.pad(this.side(s)); if (g && g.hapticActuators && g.hapticActuators[0]) g.hapticActuators[0].pulse(k, ms); } catch (e) { /* no rumble */ } },
   // run fn as if your eyes were in your right hand (aiming, holding, throwing)
