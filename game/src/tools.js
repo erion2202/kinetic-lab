@@ -520,7 +520,7 @@ function buildTools() {
   // 0 Toolgun
   const disp = makeDisplay(256, 128);
   T.push(new Tool({
-    id: 'toolgun', name: 'Toolgun', icon: ICONS.toolgun, modes: ['spawn', 'freeze', 'balloon', 'remove'], mode: 0,
+    id: 'toolgun', name: 'Toolgun', icon: ICONS.toolgun, modes: ['spawn', 'freeze', 'balloon', 'weld', 'hinge', 'wheel', 'remove'], mode: 0,
     get hint() { return `Mode: ${this.modeName().toUpperCase()}  ·  [LMB] apply  ·  [E] next mode  ·  [Q] spawn menu`; },
     modeName() { const m = this.modes[this.mode]; return m === 'spawn' ? 'spawn ' + (G.spawnSel ? G.spawnSel.name : '') : m; },
     buildVM() {
@@ -562,6 +562,7 @@ function buildTools() {
       }
       if (!hit) return;
       const b = hit.body, ud = b.ud || {};
+      if (mode === 'weld' || mode === 'hinge' || mode === 'wheel') { Build.use(mode, hit); return; }
       if (mode === 'freeze') {
         if (b.mass <= 0 || (b.type === CANNON.Body.STATIC)) { toast('Cannot freeze the building'); return; }
         if (b === Grabber.active?.body) Grabber.release(false);

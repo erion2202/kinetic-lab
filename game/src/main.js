@@ -344,7 +344,7 @@ const Game = {
   },
   setSlowmo(on, silent) {
     G.timeScale = on ? 0.25 : 1;
-    if (!silent) { toast(on ? 'Slow motion ON' : 'Slow motion OFF'); SFX.whoosh(null, 0.4, 0.3); }
+    if (!silent) { toast(on ? 'Slow motion 25%  ·  [T] again: 10%' : 'Slow motion OFF'); SFX.whoosh(null, 0.4, 0.3); }
   },
   setGravity(on, silent) {
     G.gravityOn = on;
