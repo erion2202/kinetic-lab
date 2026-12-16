@@ -24,16 +24,37 @@ const VR = {
   async enter() {
     if (this.on || !this.ok) return; let s;
     try { s = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] }); } catch (e) { toast('Could not start VR: ' + e.message, 'warn'); return; }
+    // frames reach the headset first; everything else comes after, so nothing can leave the headset black
     const r = Game.renderer; r.xr.enabled = true; r.xr.setReferenceSpaceType('local-floor');
-    if (G.state === 'menu') Game.start('sandbox'); else if (G.state === 'paused') UI.resume();
-    this.build(); await r.xr.setSession(s); this.session = s; this.base = r.xr.getReferenceSpace(); this.on = G.vr = true; this.yaw = G.player.yaw; this.lastW = null;
+    try { await r.xr.setSession(s); } catch (e) { r.xr.enabled = false; try { s.end(); } catch (e2) { /* already over */ } toast('Could not start VR: ' + e.message, 'warn'); return; }
+    this.session = s; this.base = r.xr.getReferenceSpace(); this.on = G.vr = true; this.yaw = G.player ? G.player.yaw : 0; this.lastW = null; this.frames = 0; this.err = ''; this.t0 = performance.now();
     s.addEventListener('end', () => this.exit());
-    r.setAnimationLoop(t => Game.frame(t));
-    toast('VR on: left stick walk, right stick turn, right trigger use, right grip grab');
+    r.setAnimationLoop((t, f) => this.loop(t, f));
+    try {
+      if (G.state === 'menu') Game.start('sandbox'); else if (G.state === 'paused') { G.state = 'playing'; UI.show('pauseMenu', false); UI.show('panel', false); }
+      this.build();
+    } catch (e) { this.fail(e); }
+  },
+  // one frame in the headset: an error is shown on the panel, and the world is still drawn
+  loop(t) {
+    this.frames++;
+    try { Game.frame(t); } catch (e) { this.fail(e); try { const r = Game.renderer; r.setRenderTarget(null); r.render(G.scene, G.camera); } catch (e2) { /* nothing more to do */ } }
+    try { this.panel(); } catch (e) { /* the panel is only a helper */ }
+  },
+  fail(e) { const m = (e && (e.message || String(e))) || 'error'; if (m !== this.err) { this.err = m; console.error('VR', e); this.dirty = true; } },
+  // a small sign in front of your eyes: that VR runs (first seconds) and any error, so it can be reported
+  panel() {
+    const show = !!this.err || performance.now() - this.t0 < 6000; if (!this.sign) { const c = document.createElement('canvas'); c.width = 1024; c.height = 256; const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; this.sign = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.2), new THREE.MeshBasicMaterial({ map: tx, transparent: true, depthTest: false, fog: false })); this.sign.renderOrder = 999; this.sign.position.set(0, -0.12, -1.2); this.signC = c; this.dirty = true; }
+    if (show && this.sign.parent !== G.camera) G.camera.add(this.sign); if (!show && this.sign.parent) { this.sign.parent.remove(this.sign); return; } if (!G.camera.parent) G.scene.add(G.camera);
+    const sec = Math.floor((performance.now() - this.t0) / 1000); if (!this.dirty && sec === this.lastSec) return; this.dirty = false; this.lastSec = sec;
+    const x = this.signC.getContext('2d'); x.clearRect(0, 0, 1024, 256); x.fillStyle = this.err ? 'rgba(90,10,10,0.85)' : 'rgba(10,20,26,0.75)'; x.fillRect(0, 0, 1024, 256); x.fillStyle = '#fff'; x.font = 'bold 44px Segoe UI, Arial'; x.fillText(this.err ? 'VR error (please report this):' : 'KINETIC LAB VR running', 28, 70);
+    x.font = '34px Segoe UI, Arial'; const msg = this.err || ('frames: ' + this.frames + '   state: ' + G.state + '   hands: ' + (this.hands.R ? 'ok' : 'missing')); for (let i = 0, line = 0; i < msg.length && line < 4; i += 52, line++) x.fillText(msg.slice(i, i + 52), 28, 130 + line * 40);
+    this.sign.material.map.needsUpdate = true;
   },
   exit() {
     if (!this.on) return; this.on = G.vr = false; const r = Game.renderer;
-    r.setAnimationLoop(null); r.xr.setReferenceSpace(null); r.xr.enabled = false; this.release();
+    r.setAnimationLoop(null); r.xr.setReferenceSpace(null); r.xr.enabled = false; try { this.release(); } catch (e) { /* tool back to the screen */ } if (this.sign && this.sign.parent) this.sign.parent.remove(this.sign); if (G.camera.parent) G.camera.parent.remove(G.camera);
+    if (this.err) setTimeout(() => toast('VR error: ' + this.err, 'warn'), 300);
     for (const c of this.ctl) { if (c.ray.parent) c.ray.parent.remove(c.ray); if (c.grip.parent) c.grip.parent.remove(c.grip); }
     for (const k of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space']) G.input.keys[k] = false;
     Game.last = performance.now(); requestAnimationFrame(t => Game.frame(t));
