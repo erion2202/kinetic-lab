@@ -261,14 +261,63 @@ function anBuildBody(h) {
   // fat: the apron hanging in front of the bowel, and fat round the kidneys
   for (let k = 0; k < 9; k++) { const x = (k % 3 - 1) * ab[0] * 0.38, y = ap.y - ab[1] * (0.1 + Math.floor(k / 3) * 0.55), g = agBlob(new V3(x, y, ab[2] * 0.62), [ab[0] * 0.24, ab[1] * 0.34, 0.012 * s], v => { v.z += 0.3 * Math.sin(v.x * 5 + k); }, 12, 10); F(partAtY(y), g, (v, c) => { c.copy(agCol('#d8c08c')).lerp(agCol('#b98f5c'), agNoise(v, 200) * 0.6).lerp(agCol('#c98a78'), 0.25); if (agNoise(v, 70) > 0.68) c.lerp(agCol('#8e2620'), 0.55); }); }
   // ---------------- one mesh of bones, one of organs and one of flesh per body part
-  const out = {};
+  const out = {}; let hull = null; try { hull = anSkinHull(h); } catch (e) { console.warn('skin hull', e); }
   for (const part of new Set([...Object.keys(bones), ...Object.keys(organs), ...Object.keys(flesh)])) {
     const pos = P[part].pos, gb = bones[part] && agMerge(bones[part]), go = organs[part] && agMerge(organs[part]), gf = flesh[part] && agMerge(flesh[part]);
+    if (hull && (part === 'chest' || part === 'abdomen' || part === 'pelvis')) { if (gb) anFitInside(gb, hull, 0.011 * s); if (go) anFitInside(go, hull, 0.016 * s); if (gf) anFitInside(gf, hull, 0.008 * s); }
     for (const g of [gb, go, gf]) if (g) g.translate(-pos.x, -pos.y, -pos.z); out[part] = { bone: gb, organ: go, flesh: gf };
   }
   return out;
 }
 
+// ---------------------------------------------------------------- the person's own skin, as a radius around the spine per height and angle
+// (the anatomy is built from the physics sizes; this keeps every rib, organ and muscle inside the real body and its clothes)
+function anSkinHull(h) {
+  const m = h.vis && h.vis.mesh; if (!m || typeof BI === 'undefined') return null;
+  const g = (h.cutS && h.cutS.geo0) || m.geometry, p = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight; if (!p || !si || !sw) return null;
+  const mp = (g.morphAttributes && g.morphAttributes.position) || [], inf = m.morphTargetInfluences || [], rel = g.morphTargetsRelative !== false;
+  const trunk = new Set(['chest', 'abdomen', 'pelvis'].map(n => BI[n])), n = p.count, X = new Float32Array(n * 3), dom = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    for (let c = 0; c < 3; c++) {
+      const b = p.getComponent(i, c); let v = b;
+      for (let k = 0; k < mp.length; k++) { const w = inf[k] || 0; if (w) v += w * (rel ? mp[k].getComponent(i, c) : mp[k].getComponent(i, c) - b); }
+      X[i * 3 + c] = v;
+    }
+    let bi = -1, bw = -1; for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (w > bw) { bw = w; bi = si.getComponent(i, k); } } dom[i] = trunk.has(bi) ? 1 : 0;
+  }
+  const jt = {}; h.def.joints.forEach(j => jt[j.name] = j.pos); const y0 = jt.hipL.y + 0.02, y1 = jt.neck.y + 0.05, DY = 0.012, NY = Math.ceil((y1 - y0) / DY) + 1, NA = 40;
+  const row = y => Math.round((y - y0) / DY), zl = new Float32Array(NY).fill(9), zh = new Float32Array(NY).fill(-9);
+  for (let i = 0; i < n; i++) { if (!dom[i]) continue; const r = row(X[i * 3 + 1]); if (r < 0 || r >= NY) continue; zl[r] = Math.min(zl[r], X[i * 3 + 2]); zh[r] = Math.max(zh[r], X[i * 3 + 2]); }
+  const zc = new Float32Array(NY); let last = -1;
+  for (let r = 0; r < NY; r++) { if (zh[r] > zl[r]) { zc[r] = (zl[r] + zh[r]) / 2; if (last < 0) for (let q = 0; q < r; q++) zc[q] = zc[r]; else for (let q = last + 1; q < r; q++) zc[q] = zc[last] + (zc[r] - zc[last]) * (q - last) / (r - last); last = r; } }
+  if (last < 0) return null; for (let q = last + 1; q < NY; q++) zc[q] = zc[last];
+  const R = new Float32Array(NY * NA), put = (x, y, z) => { const r = row(y); if (r < 0 || r >= NY) return; const dz = z - zc[r], a = Math.round((Math.atan2(dz, x) / (Math.PI * 2) + 1) * NA) % NA, d = Math.hypot(x, dz); if (d > R[r * NA + a]) R[r * NA + a] = d; };
+  const ix = g.index, nt = ix ? ix.count / 3 : n / 3;
+  for (let t = 0; t < nt; t++) {
+    const A = ix ? ix.getX(t * 3) : t * 3, B = ix ? ix.getX(t * 3 + 1) : t * 3 + 1, C = ix ? ix.getX(t * 3 + 2) : t * 3 + 2; if (!dom[A] || !dom[B] || !dom[C]) continue;
+    const ax = X[A * 3], ay = X[A * 3 + 1], az = X[A * 3 + 2], bx = X[B * 3], by = X[B * 3 + 1], bz = X[B * 3 + 2], cx = X[C * 3], cy = X[C * 3 + 1], cz = X[C * 3 + 2];
+    const L = Math.max(Math.hypot(bx - ax, by - ay, bz - az), Math.hypot(cx - ax, cy - ay, cz - az), Math.hypot(cx - bx, cy - by, cz - bz)), k = Math.min(16, Math.max(1, Math.ceil(L / 0.006)));
+    for (let u = 0; u <= k; u++) for (let v = 0; v <= k - u; v++) { const wb = u / k, wc = v / k, wa = 1 - wb - wc; put(ax * wa + bx * wb + cx * wc, ay * wa + by * wb + cy * wc, az * wa + bz * wb + cz * wc); }
+  }
+  for (let r = 0; r < NY; r++) {
+    const o = r * NA, have = []; for (let a = 0; a < NA; a++) if (R[o + a] > 0) have.push(a); if (!have.length) continue;
+    for (let a = 0; a < NA; a++) { if (R[o + a] > 0) continue; let lo = -1, hi = -1; for (let s = 1; s < NA && (lo < 0 || hi < 0); s++) { if (lo < 0 && R[o + (a - s + NA) % NA] > 0) lo = s; if (hi < 0 && R[o + (a + s) % NA] > 0) hi = s; } R[o + a] = (R[o + (a - lo + NA) % NA] * hi + R[o + (a + hi) % NA] * lo) / (lo + hi); }
+  }
+  for (let r = 0; r < NY; r++) { if (R[r * NA] > 0) continue; let s = 1; while (s < NY && !((r - s >= 0 && R[(r - s) * NA] > 0) || (r + s < NY && R[(r + s) * NA] > 0))) s++; const q = r - s >= 0 && R[(r - s) * NA] > 0 ? r - s : r + s; if (q >= 0 && q < NY) for (let a = 0; a < NA; a++) R[r * NA + a] = R[q * NA + a]; }
+  return { y0, DY, NY, NA, zc, R, top: jt.neck.y };
+}
+// pull any point that sticks out of the skin back in, to just under it
+function anFitInside(g, H, margin) {
+  const p = g.attributes.position, { y0, DY, NY, NA, zc, R } = H;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), fr = (y - y0) / DY; if (fr < 0 || fr > NY - 1) continue;
+    const r0 = Math.min(NY - 2, Math.floor(fr)), ty = fr - r0, zcy = zc[r0] * (1 - ty) + zc[r0 + 1] * ty, dz = z - zcy, d = Math.hypot(x, dz); if (d < 1e-5) continue;
+    const fa = (Math.atan2(dz, x) / (Math.PI * 2) + 1) * NA, a0 = Math.floor(fa) % NA, a1 = (a0 + 1) % NA, ta = fa - Math.floor(fa);
+    const lim = (R[r0 * NA + a0] * (1 - ta) + R[r0 * NA + a1] * ta) * (1 - ty) + (R[(r0 + 1) * NA + a0] * (1 - ta) + R[(r0 + 1) * NA + a1] * ta) * ty - margin - 0.016 * smoothstep(H.top - 0.12, H.top - 0.03, y);
+    if (lim > 0.02 && d > lim) { const k = lim / d; p.setX(i, x * k); p.setZ(i, zcy + dz * k); }
+  }
+  p.needsUpdate = true; g.computeBoundingSphere();
+}
 // ---------------------------------------------------------------- loose organs (fell out of a body): the same shapes, on their own
 function anOrganMesh(kind) {
   const s = 1, O = [], put = (g, c, j) => O.push({ g, c, j, bl: 1 }), z = new V3();

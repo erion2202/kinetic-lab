@@ -24,7 +24,7 @@ const Anatomy = {
   xray: false,
   // ------------------------------------------------------------ the 3D bones and organs, hung on the body's bones
   build(h) {
-    if (h.anat || !h.vis || h.isDummy) return h.anat; const M = anMats(), d = h.def, sig = (h.P && h.P.female ? 'f' : 'm') + PART_NAMES.map(n => d.parts[n].pos.toArray().map(v => Math.round(v * 500)).join(',')).join(';');
+    if (h.anat || !h.vis || h.isDummy) return h.anat; const M = anMats(), d = h.def, sig = (h.P && h.P.female ? 'f' : 'm') + PART_NAMES.map(n => d.parts[n].pos.toArray().map(v => Math.round(v * 500)).join(',')).join(';') + '|' + ((h.cutS && h.cutS.geo0) || h.vis.mesh.geometry).uuid + (h.vis.mesh.morphTargetInfluences || []).map(v => v.toFixed(2)).join(',');
     let geo = this.cache.get(sig); if (!geo) { geo = anBuildBody(h); this.cache.set(sig, geo); if (this.cache.size > 24) this.cache.delete(this.cache.keys().next().value); } // people of the same build share one set
     const groups = {};
     for (const [part, g] of Object.entries(geo)) { const grp = new THREE.Group(); if (g.bone) grp.add(new THREE.Mesh(g.bone, M.boneV)); if (g.organ) grp.add(new THREE.Mesh(g.organ, M.organV)); if (g.flesh) { const fm = new THREE.Mesh(g.flesh, M.fleshV); fm.userData.flesh = true; fm.visible = false; grp.add(fm); } grp.traverse(o => { if (o.isMesh) { o.castShadow = false; o.renderOrder = 1; o.frustumCulled = false; } }); groups[part] = grp; const b = h.vis.bones[BI[part]]; if (b) b.add(grp); }
