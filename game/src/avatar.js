@@ -276,6 +276,25 @@ function avSkinPatch(m, mode) {
 	sIrr = mix( sIrr, sIrr * sIrr * ( 3.0 - 2.0 * sIrr ), 0.4 );
 	reflectedLight.directDiffuse += sIrr * directLight.color * BRDF_Lambert( material.diffuseColor );`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', chunk);
+    // close up: pores in the skin, the weave of the cloth (faded out with distance, so nothing shimmers far away)
+    const cw = mode === 'v' ? 'vCloth' : mode === 'cloth' ? '1.0' : '0.0';
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  #ifdef USE_NORMALMAP
+  { float nearK = clamp(1.7 - length(vViewPosition) / 1.1, 0.0, 1.0);
+    if (nearK > 0.0) {
+      float cwk = ${cw};
+      vec2 q = vNormalMapUv * mix(1300.0, 1800.0, cwk), iq = floor(q), fq = fract(q);
+      float hs = fract(sin(dot(iq, vec2(127.1, 311.7))) * 43758.5453), pore = smoothstep(0.72, 0.98, hs) * smoothstep(0.5, 0.1, length(fq - 0.5));
+      float fineS = fract(sin(dot(floor(q * 0.37), vec2(41.3, 289.1))) * 15731.743);
+      float weave = (sin(q.x * 3.14159) * 0.5 + 0.5) * (sin(q.y * 3.14159 + step(0.5, fract(q.x * 0.5)) * 3.14159) * 0.5 + 0.5);
+      float hh = mix(-pore * 0.8 + fineS * 0.25, weave, cwk);
+      vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition); float dhx = dFdx(hh), dhy = dFdy(hh);
+      vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
+      vec3 grad = sign(det) * (dhx * r1 + dhy * r2);
+      float aa = 1.0 - smoothstep(0.18, 0.45, length(fwidth(q)));
+      normal = normalize(abs(det) * normal - grad * mix(0.00018, 0.00028, cwk) * nearK * aa);
+    } }
+  #endif`);
     if (mode === 'v') {
       sh.vertexShader = 'attribute float aCloth;\nvarying float vCloth;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCloth = aCloth;');
       sh.fragmentShader = '#define KL_VCLOTH\nvarying float vCloth;\n' + sh.fragmentShader;

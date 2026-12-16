@@ -4,10 +4,10 @@
 // ---------------------------------------------------------------------------
 const DEFAULT_SETTINGS = { quality: 'high', fov: 80, showFps: true, shake: true, sens: 1, invertY: false, volume: 0.8, physicsRate: 120, maxHumans: 14, blood: true, goreLevel: 2, gore: true, talk: 'voice' };
 const QUALITY = {
-  low: { pr: 0.75, shadow: 1024, post: false, bloom: false, samples: 0 },
-  medium: { pr: 1, shadow: 2048, post: true, bloom: true, samples: 0 },
-  high: { pr: 1, shadow: 2048, post: true, bloom: true, samples: 4 },
-  ultra: { pr: 2, shadow: 4096, post: true, bloom: true, samples: 4 },
+  low: { pr: 0.75, shadow: 1024, post: false, bloom: false, samples: 0, ao: false, grass: 0 },
+  medium: { pr: 1, shadow: 2048, post: true, bloom: true, samples: 0, ao: false, grass: 0.45 },
+  high: { pr: 1, shadow: 2048, post: true, bloom: true, samples: 4, ao: true, grass: 1 },
+  ultra: { pr: 2, shadow: 4096, post: true, bloom: true, samples: 4, ao: true, grass: 1.6 },
 };
 
 function loadSettings() {
@@ -198,7 +198,7 @@ const Game = {
       this.switching = true; const old = this.pipe.enabled; this.pipe.enabled = q.post; const w = this.warm(); this.pipe.enabled = old;
       w.then(() => { this.switching = false; this.pipe.enabled = (QUALITY[G.settings.quality] || QUALITY.high).post; });
     }
-    this.pipe.bloomOn = q.bloom;
+    this.pipe.bloomOn = q.bloom; this.pipe.aoOn = !!q.ao; G.grassK = q.grass || 0;
     const sampChanged = this.pipe.samples !== q.samples; this.pipe.samples = q.samples;
     if (G.sun.shadow.mapSize.x !== q.shadow) {
       G.sun.shadow.mapSize.set(q.shadow, q.shadow);

@@ -59,37 +59,48 @@ function buildTextures() {
     const N = 1024, tiles = 4, ts = N / tiles, grout = 5;
     const h = new Float32Array(N * N);
     const tileShade = [];
-    for (let i = 0; i < 16; i++) tileShade.push(rand(-9, 9));
+    const tileHue = [];
+    for (let i = 0; i < 16; i++) { tileShade.push(rand(-13, 11)); tileHue.push(rand(-0.025, 0.025)); }
+    const wear = new Float32Array(N * N); // polished by feet (smooth) vs. untouched (matte)
     const color = pixelCanvas(N, N, (x, y, c) => {
       const tx = Math.floor(x / ts), ty = Math.floor(y / ts);
       const lx = x - tx * ts, ly = y - ty * ts;
       const edge = Math.min(lx, ly, ts - 1 - lx, ts - 1 - ly);
-      const n = fbm(x / 64, y / 64, 4, 3, 16);
+      const n = fbm(x / 64, y / 64, 4, 3, 16), fine = fbm(x / 7, y / 7, 3, 13, 0);
       const sp = hash2(x, y, 9);
       let v;
-      if (edge < grout) { v = 92 + n * 18; h[y * N + x] = edge / grout * 0.4; }
+      if (edge < grout) { v = 70 + n * 22 + fine * 14; h[y * N + x] = edge / grout * 0.35; }
       else {
-        v = 176 + tileShade[ty * 4 + tx] + (n - 0.5) * 22 + (sp > 0.985 ? -30 : 0) + (sp < 0.01 ? 14 : 0);
-        h[y * N + x] = 0.4 + Math.min(1, (edge - grout) / 4) * 0.6;
+        // a little darker towards the grout where dirt collects, chipped corners, specks in the vinyl
+        const near = Math.max(0, 1 - (edge - grout) / 16), corner = Math.min(lx, ts - 1 - lx) < 10 && Math.min(ly, ts - 1 - ly) < 10 && hash2(tx, ty, 31) > 0.7;
+        v = 178 + tileShade[ty * 4 + tx] + (n - 0.5) * 20 + (fine - 0.5) * 7 + (sp > 0.985 ? -26 : 0) + (sp < 0.008 ? 12 : 0) - near * near * 22 - (corner ? 38 : 0);
+        h[y * N + x] = corner ? 0.3 : 0.4 + Math.min(1, (edge - grout) / 4) * 0.6 - (sp > 0.985 ? 0.05 : 0);
       }
       const grime = fbm(x / 180, y / 180, 3, 11, 0);
-      v -= Math.max(0, grime - 0.55) * 60;
-      c[0] = v * 0.97; c[1] = v * 0.99; c[2] = v * 1.0;
+      v -= Math.max(0, grime - 0.52) * 75;
+      wear[y * N + x] = fbm(x / 260, y / 90, 3, 17, 0);
+      const k = tileHue[ty * 4 + tx];
+      c[0] = v * (0.965 + k); c[1] = v * 0.985; c[2] = v * (1.0 - k * 0.6);
     });
     const { ctx } = { ctx: color.getContext('2d') };
-    // scuff marks
-    for (let i = 0; i < 70; i++) {
-      ctx.strokeStyle = `rgba(40,40,40,${rand(0.03, 0.09)})`;
-      ctx.lineWidth = rand(1, 4);
+    // rubber scuffs from shoes and trolley wheels: dark, short, curved
+    for (let i = 0; i < 150; i++) {
+      ctx.strokeStyle = `rgba(${rand(18, 40) | 0},${rand(18, 36) | 0},${rand(18, 34) | 0},${rand(0.05, 0.2)})`;
+      ctx.lineWidth = rand(0.8, 3.5); ctx.lineCap = 'round';
       ctx.beginPath();
-      const x = rand(0, N), y = rand(0, N), a = rand(0, 6.28), l = rand(10, 70);
-      ctx.moveTo(x, y); ctx.quadraticCurveTo(x + Math.cos(a) * l * 0.5 + rand(-10, 10), y + Math.sin(a) * l * 0.5 + rand(-10, 10), x + Math.cos(a) * l, y + Math.sin(a) * l);
+      const x = rand(0, N), y = rand(0, N), a = rand(0, 6.28), l = rand(6, 60);
+      ctx.moveTo(x, y); ctx.quadraticCurveTo(x + Math.cos(a) * l * 0.5 + rand(-8, 8), y + Math.sin(a) * l * 0.5 + rand(-8, 8), x + Math.cos(a) * l, y + Math.sin(a) * l);
       ctx.stroke();
     }
+    // long wheel tracks
+    for (let i = 0; i < 6; i++) { const y = rand(0, N), a = rand(-0.08, 0.08); ctx.strokeStyle = `rgba(30,30,32,${rand(0.03, 0.07)})`; ctx.lineWidth = rand(3, 6); ctx.beginPath(); ctx.moveTo(0, y); ctx.bezierCurveTo(N * 0.33, y + N * a, N * 0.66, y - N * a, N, y); ctx.stroke(); }
+    // stains: dried spills, a ring from a bucket
+    for (let i = 0; i < 9; i++) { const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1), t = rand(0.04, 0.1); g.addColorStop(0, `rgba(90,82,66,${t})`); g.addColorStop(0.75, `rgba(80,72,58,${t * 0.8})`); g.addColorStop(1, 'rgba(80,72,58,0)'); ctx.save(); ctx.translate(rand(0, N), rand(0, N)); ctx.rotate(rand(0, 3)); ctx.scale(rand(14, 46), rand(10, 30)); ctx.fillStyle = g; ctx.fillRect(-1, -1, 2, 2); ctx.restore(); }
+    { ctx.strokeStyle = 'rgba(70,66,58,0.09)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(rand(100, N - 100), rand(100, N - 100), 22, 0, 6.283); ctx.stroke(); }
     const rough = pixelCanvas(N, N, (x, y, c) => {
       const hv = h[y * N + x];
-      const n = fbm(x / 90, y / 90, 3, 5, 0);
-      const r = hv < 0.4 ? 235 : 95 + n * 70;
+      const n = fbm(x / 90, y / 90, 3, 5, 0), w = wear[y * N + x];
+      const r = hv < 0.4 ? 240 : 70 + n * 60 + (1 - w) * 70;
       c[0] = r; c[1] = r; c[2] = r;
     });
     TEX.floor = texFrom(color, true);
