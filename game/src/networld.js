@@ -128,7 +128,7 @@ Object.assign(Net, {
 const _nwX = new V3(1, 0, 0), _nwY = new V3(0, 1, 0), _nwI = new Q4();
 
 { // small changes to the first part
-  const ini = Net.init; Net.init = function () { const r = ini.apply(this, arguments); this.hook(Wounds, 'blowTrunk', 'Wounds.blowTrunk', { bc: true, block: () => false }); return r; };
+  const ini = Net.init; Net.init = function () { const r = ini.apply(this, arguments); this.hook(Wounds, 'blowTrunk', 'Wounds.blowTrunk', { bc: true, block: () => false }); this.hook(Wounds, 'destroy', 'Wounds.destroy', { bc: true, block: () => undefined }); return r; };
   const enc = Net.enc, dec = Net.dec; Net.enc = function (x) { if (x && x === Phys.anchor) return { _A: 1 }; return enc.call(this, x); }; Net.dec = function (x) { if (x && x._A) return Phys.anchor; return dec.call(this, x); };
   const rel = Net.relay; Net.relay = function (d, to) { if (d && d.t === 'pose') d.sk = this.mySkin(); return rel.call(this, d, to); };
   const onr = Net.onRelay; Net.onRelay = function (from, d) { if (d && d.t === 'proj' && this.role === 'guest' && this.ready && from === this.hostId()) { this.proj(d); return; } return onr.call(this, from, d); };

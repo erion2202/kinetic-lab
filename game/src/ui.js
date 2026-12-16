@@ -21,7 +21,8 @@ const SPAWN_ITEMS = [
   { kind: 'human', key: 'dummy', name: 'Crash Dummy', desc: 'Passive ragdoll', cat: 'Subjects' },
 ];
 for (const k in PROP_DEFS) { const d = PROP_DEFS[k]; if (!d.hidden) SPAWN_ITEMS.push({ kind: 'prop', key: k, name: d.name, desc: d.desc, cat: d.cat }); }
-const SPAWN_CATS = ['Subjects', 'Props', 'Furniture', 'Heavy', 'Toys', 'Explosives'];
+SPAWN_ITEMS.push({ kind: 'tool', key: 'blastgun', name: 'Blast Shotgun', desc: 'Explosive slugs: one hit blows a subject apart', cat: 'Weapons' });
+const SPAWN_CATS = ['Subjects', 'Props', 'Furniture', 'Heavy', 'Toys', 'Explosives', 'Weapons'];
 // the four worlds: [scenario, title, text, picture]
 const WORLD_CARDS = [
   ['sandbox', 'Laboratory', 'The test lab: fall tower, blast chamber, shooting range, launch pad and wrecking ball.', '<rect width="300" height="110" fill="#1b2a33"/><path d="M0 82h300v28H0z" fill="#8e979c"/><path d="M0 82l60-14h180l60 14z" fill="#aab3b7"/><path d="M18 82V22h44v60M240 82V30h42v52" stroke="#e0a21b" stroke-width="4" fill="none"/><path d="M62 76l8-8 8-8 8-8 8-8h22" stroke="#5c6a72" stroke-width="5" fill="none"/><path d="M196 8v34" stroke="#ccc" stroke-width="2"/><circle cx="196" cy="52" r="11" fill="#39424a"/><circle cx="150" cy="52" r="5" fill="#e8c3a0"/><path d="M150 57v16M150 61l-8 8M150 61l8 8M150 73l-6 14M150 73l6 14" stroke="#39e0c4" stroke-width="4" stroke-linecap="round"/>'],
@@ -237,7 +238,8 @@ const UI = {
     if (!this.slots) return; const P = G.player, SHORT = { rifle: 'Rifle', charge: 'Charges', fists: 'Gloves', smg: 'SMG', sniper: 'Sniper', rocket: 'Rocket', sledge: 'Sledge', bat: 'Bat', axe: 'Axe' };
     TOOL_GROUPS.forEach(([k, ids], i) => {
       const s = this.slots[i], on = ids.includes(P.tool.id), id = on ? P.tool.id : (P.lastOf || {})[k] || ids[0], t = P.tools.find(q => q.id === id); s.classList.toggle('on', on);
-      if (s.dataset.id !== id) { s.dataset.id = id; s.querySelector('svg').innerHTML = t.icon; s.querySelector('.n').textContent = SHORT[id] || t.name; s.querySelectorAll('.dots i').forEach((e, j) => e.classList.toggle('on', ids[j] === id)); }
+      if (s.dataset.id !== id) { s.dataset.id = id; s.querySelector('svg').innerHTML = t.icon; s.querySelector('.n').textContent = SHORT[id] || t.short || t.name; s.querySelectorAll('.dots i').forEach((e, j) => e.classList.toggle('on', ids[j] === id)); }
+      s.querySelectorAll('.dots i').forEach((e, j) => { e.style.display = P.has(ids[j]) ? '' : 'none'; });
     });
     this.refreshHint();
   },
@@ -472,6 +474,7 @@ const UI = {
       d.appendChild(cv);
       d.insertAdjacentHTML('beforeend', `<div class="nm">${it.name}</div><div class="ds">${it.desc}</div>`);
       d.addEventListener('click', () => {
+        if (it.kind === 'tool') { G.player.unlock(it.key); G.player.selectId(it.key); SFX.click(1300); this.closeOverlay(); toast(it.name + ' in hand  ·  key ' + (G.player.tool.key || '')); return; }
         G.spawnSel = it;
         G.player.tools[9].drawScreen();
         SFX.click(1300);
@@ -504,6 +507,8 @@ const UI = {
           const def = tpl ? avatarDef(tpl, P) : buildHumanDef(P), vis = tpl ? Avatar.buildVis(tpl, def) : buildHumanMesh(def, P, humanLook(it.key));
           vis.attach.position.copy(def.parts.head.pos);
           obj = vis.root; obj.rotation.y = 0.45;
+        } else if (it.kind === 'tool') {
+          const gun = new THREE.Group(); GUNS[it.key].build.call({}, gun, {}); obj = new THREE.Group(); obj.add(gun); gun.rotation.set(0, Math.PI / 2, 0.12);
         } else {
           obj = PROP_DEFS[it.key].make().mesh;
           obj.rotation.set(0.15, 0.7, 0);

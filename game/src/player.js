@@ -6,6 +6,7 @@
 const STAND_H = 0.95;   // body center height above the floor
 const EYE_OFF = 0.68;   // eye height above the body center
 
+const _plGround = { ignore: b => b.type === CANNON.Body.DYNAMIC && b.mass > 0 && b.mass < 15 };
 class Player {
   constructor() {
     const b = this.body = new CANNON.Body({
@@ -64,12 +65,15 @@ class Player {
 
   // a number key: the weapon last used on that key, and the next one when it is already in hand
   selectKey(k) {
-    const g = (TOOL_GROUPS.find(q => q[0] === k) || [])[1]; if (!g) return; const at = g.indexOf(this.tool.id), last = (this.lastOf || {})[k];
+    let g = (TOOL_GROUPS.find(q => q[0] === k) || [])[1]; if (!g) return; g = g.filter(id => this.has(id)); const at = g.indexOf(this.tool.id), last = (this.lastOf || {})[k];
     this.selectId(at >= 0 ? g[(at + 1) % g.length] : last || g[0]);
   }
   selectId(id) { this.selectTool(this.tools.findIndex(t => t.id === id)); }
+  // weapons that are only had once taken from the spawn menu
+  has(id) { const t = this.tools.find(q => q.id === id); return !!t && (!t.locked || (this.unlocked && this.unlocked.has(id))); }
+  unlock(id) { (this.unlocked = this.unlocked || new Set()).add(id); UI.refreshToolbar(); }
   // through all weapons in the order of the keys
-  nextTool(d) { const l = TOOL_GROUPS.flatMap(g => g[1]); this.selectId(l[(l.indexOf(this.tool.id) + d + l.length) % l.length]); }
+  nextTool(d) { const l = TOOL_GROUPS.flatMap(g => g[1]).filter(id => this.has(id)); this.selectId(l[(l.indexOf(this.tool.id) + d + l.length) % l.length]); }
   // how much the sights magnify right now
   zoom() { const t = this.tool; return t.aim > 0.001 ? lerp(1, t.zoom || 1, t.aim * t.aim) : 1; }
 
@@ -115,7 +119,7 @@ class Player {
     const reach = STAND_H + 0.35;
     for (const [ox, oz] of [[0, 0], [0.2, 0], [-0.2, 0], [0, 0.2], [0, -0.2]]) {
       const from = new V3(p.x + ox, p.y, p.z + oz);
-      const hit = Phys.raycast(from, new V3(from.x, from.y - reach, from.z), GROUP.STATIC | GROUP.PROP);
+      const hit = Phys.raycast(from, new V3(from.x, from.y - reach, from.z), GROUP.STATIC | GROUP.PROP, _plGround); // small loose things are not stood on: they are pushed aside (standing on wobbling debris shook the view without end)
       if (hit && hit.normal.y > 0.55) { hitAny = true; if (hit.point.y > gy) { gy = hit.point.y; this.groundBody = hit.body; } }
     }
     const ride = STAND_H;
@@ -196,10 +200,12 @@ class Player {
     const bobY = Math.abs(Math.sin(this.bobT)) * 0.045 * this.bob, bobX = Math.cos(this.bobT) * 0.03 * this.bob;
     const eyeH = EYE_OFF - this.crouch * 0.45 - this.landKick;
     // shake
-    const sh = FX.shake; FX.shake = Math.max(0, FX.shake - rdt * 1.8);
+    if (!(FX.shake >= 0)) FX.shake = 0; const sh = FX.shake; FX.shake = Math.max(0, FX.shake - rdt * (1.8 + FX.shake * 1.6)); // strong shake fades out faster
     const t = performance.now() * 0.001;
     const shx = (valueNoise(t * 22, 0.5, 3) - 0.5) * sh * 0.08, shy = (valueNoise(t * 22, 7.5, 5) - 0.5) * sh * 0.08;
-    cam.position.set(this._p.x, this._p.y + eyeH + bobY, this._p.z);
+    // small bumps of the body while standing (steps, a prop under the feet) are smoothed; jumps and falls pass straight through
+    const by = this._p.y; this._cy = this.grounded && this._cy !== undefined && Math.abs(by - this._cy) < 0.3 ? damp(this._cy, by, 16, rdt) : by;
+    cam.position.set(this._p.x, this._cy + eyeH + bobY, this._p.z);
     cam.rotation.set(this.pitch + this.recoilP + shy, this.yaw + shx, (valueNoise(t * 15, 3.1, 9) - 0.5) * sh * 0.05 + (this.tool.roll || 0), 'YXZ');
     cam.position.x += Math.cos(this.yaw) * bobX; cam.position.z -= Math.sin(this.yaw) * bobX;
     cam.updateMatrixWorld();

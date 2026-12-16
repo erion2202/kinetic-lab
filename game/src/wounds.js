@@ -251,15 +251,23 @@ const Wounds = {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     const m = new THREE.Mesh(g, this.fleshMat); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; bone.add(m); (S.dress = S.dress || []).push(m);
   },
+  // a Blast Shotgun slug: the subject dies and, with gore on, comes completely apart (crash dummies are only thrown)
+  destroy(h, dir) {
+    if (!h || h.removed || (h._wd && G.time - h._wd < 2)) return; h._wd = G.time; const d = dir.clone(); d.y = Math.max(d.y, 0) + 0.35; d.normalize();
+    for (const n of PART_NAMES) h.damage(n, 120, 'blast');
+    if (h.state === 'active' || h.state === 'getup' || h.state === 'held') h.fall(); else if (h.state === 'crawl') h.setState('fallen');
+    if (!h.isDummy) { h.consciousness = -25; h.knockOut(); }
+    if (!h.isDummy && h.blood && Blood.enabled) this.blast(h, 1, d, true);
+  },
   // an explosion close by: one limb per frame, so the game keeps running smoothly
-  blast(h, f, dir) {
-    if (h.isDummy || !h.blood || f < 0.4) return;
+  blast(h, f, dir, sure) {
+    if (h.isDummy || !h.blood || f < 0.4) return; if (!sure && h._wd && G.time - h._wd < 2) return;
     const c = h.center(); this.gush(c, dir, 1 + f, h); this.bits(c, dir, Math.round(5 * f * Blood.amt), 7); this.mist(c, dir, Math.round(8 * Blood.amt), 3);
     for (let i = 0; i < 8 * f * Blood.amt; i++) Blood.fling(c, FX.randDir(dir, 0.9, new V3()).multiplyScalar(rand(2, 10)), rand(0.02, 0.055));
     const fl = Phys.raycast(c, c.clone().add(new V3(0, -2.5, 0)), GROUP.STATIC); if (fl) for (let i = 0; i < 2; i++) { const s = rand(0.8, 1.3) * (0.5 + 0.5 * f); Blood.pending.push({ t: 0.1 + i * 0.1, p: fl.point.clone().add(new V3(dir.x * i * 0.8, 0, dir.z * i * 0.8)), n: fl.normal.clone(), sx: s * 1.5, sy: s, ang: Math.atan2(-dir.z, dir.x), type: 'burst' }); }
     if (!Slice.canCut(h) || f < 0.45) return;
     // right on top of it: the whole body comes apart, the limbs, the head and the trunk
-    if (f > 0.8 && Math.random() < clamp((f - 0.75) * 3, 0, 1) * (0.6 + 0.4 * Math.min(1, Blood.amt))) {
+    if (sure || (f > 0.8 && Math.random() < clamp((f - 0.75) * 3, 0, 1) * (0.6 + 0.4 * Math.min(1, Blood.amt)))) {
       for (let i = 0; i < 40 * Blood.amt; i++) Gore.spawnChunk(c.clone().add(new V3(rand(-0.15, 0.15), rand(-0.3, 0.3), rand(-0.15, 0.15))), FX.randDir(new V3(dir.x, 0.6, dir.z), 1.1, new V3()).multiplyScalar(rand(1.5, 9)), i % 4 === 0, rand(1, 2.2));
       for (const p of ['thighL', 'thighR', 'upperArmL', 'upperArmR']) this.queue.push({ h, part: p, dir: dir.clone(), f });
       this.queue.push({ h, part: 'waist', dir: dir.clone(), f }); if (f > 0.92) this.queue.push({ h, part: 'ribs', dir: dir.clone(), f }); this.queue.push({ h, part: 'head', dir: dir.clone(), f });

@@ -97,17 +97,18 @@ function gunTool(o) {
     mw() { return vmToWorld(this.root, 0, this.muz[1], -this.muz[0]); },
     eject() { const e = this.ejects, w = vmToWorld(this.root, e.at[0], e.at[1], -e.at[2]), q = G.camera.quaternion, v = new V3(rand(1.4, 2.4) * (e.side || 1), rand(1.2, 2.1), rand(-0.2, 0.7)).applyQuaternion(q).add(toT(G.player.body.velocity)); Debris.piece(e.kind || 'brass', w, v, e.s || 1); },
     shoot() {
-      const mw = this.mw(), heads = this.id === 'shotgun' ? new Map() : null, sp = (this.spread + this.heat * 0.02) * (this.pellets ? 1 - 0.25 * this.aim : 1 - 0.75 * this.aim) + (this.hipSpread || 0) * (1 - this.aim); Wounds.begin(this.id);
+      const mw = this.mw(), heads = this.id === 'shotgun' ? new Map() : null, sp = (this.spread + this.heat * 0.02) * (this.pellets ? 1 - 0.25 * this.aim : 1 - 0.75 * this.aim) + (this.hipSpread || 0) * (1 - this.aim); Wounds.begin(this.id); const hitH = this.slug ? new Map() : null; let first = null;
       for (let i = 0; i < (this.pellets || 1); i++) {
         const { o, d } = camRay(sp); let from = o, left = this.pierce || 0, gone = 0, skip = new Set();
         for (;;) {
           const hit = Phys.raycast(from, o.clone().addScaledVector(d, 250), MASK_SOLID, skip.size ? { ignore: b => skip.has(b) } : undefined); if (!gone && i < 3) FX.tracer(mw, hit ? hit.point : o.clone().addScaledVector(d, 250)); if (!hit) break; const ud = hit.body.ud || {}, dist = o.distanceTo(hit.point); gone++;
+          if (hitH && !first) first = { p: hit.point.clone(), n: hit.normal.clone(), d: d.clone() }; if (hitH && ud.type === 'human' && !hitH.has(ud.human)) hitH.set(ud.human, { p: hit.point.clone(), d: d.clone() });
           if (heads && ud.type === 'human' && ud.part === 'head') { const e = heads.get(ud.human) || { n: 0, dist, d: d.clone(), p: hit.point.clone() }; e.n++; heads.set(ud.human, e); }
           Wounds.cur.range = dist; const burst = this.headBurst && ud.type === 'human' && ud.part === 'head' && Gore.canDestroy(ud.human) && !Slice.isLost(ud.human, 'head'); applyHit(hit, d, this.impulse, this.damage, 'bullet'); if (burst) Gore.destroyHead(ud.human, d, hit.point);
           if (left-- <= 0 || (ud.type !== 'human' && ud.type !== 'prop')) break; if (ud.type === 'human') for (const b of Slice.bodies(ud.human)) skip.add(b); else skip.add(hit.body); from = hit.point.clone().addScaledVector(d, 0.02);
         }
       }
-      if (heads) for (const [h, e] of heads) Gore.onShotgun(h, e.n, e.dist, e.d, e.p); Wounds.end(); this.heat = Math.min(1, this.heat + 0.25); FX.muzzle(mw, G.camera.getWorldDirection(new V3()), this.big);
+      if (heads) for (const [h, e] of heads) Gore.onShotgun(h, e.n, e.dist, e.d, e.p); Wounds.end(); if (this.slug) this.slugs(hitH, first); this.heat = Math.min(1, this.heat + 0.25); FX.muzzle(mw, G.camera.getWorldDirection(new V3()), this.big);
     },
     pose(vm, ox, oy) {
       const now = G.realTime, dt = clamp(now - this.pt, 0, 0.05), m = G.player.mouseD, a = this.aim * this.aim * (3 - 2 * this.aim), h = this.hip, s = this.sight; this.pt = now; for (let i = 0; i < 3; i++) { const q = dt / 3; this.kv += (-this.kb * 420 - this.kv * 30) * q; this.kb += this.kv * q * 22; }
@@ -276,7 +277,25 @@ function meleeTools() {
   };
 }
 // which key each tool is on; pressing the key again goes to the next one
-const TOOL_GROUPS = [['1', ['hand']], ['2', ['pistol', 'revolver']], ['3', ['rifle', 'smg', 'minigun']], ['4', ['shotgun', 'sniper', 'crossbow']], ['5', ['blade']], ['6', ['fists', 'bat', 'sledge']], ['7', ['grenade', 'molotov', 'shuriken']], ['8', ['charge', 'rocket', 'flamethrower']], ['9', ['tether']], ['0', ['toolgun']], ['B', ['sword', 'longsword', 'axe']]];
+const TOOL_GROUPS = [['1', ['hand']], ['2', ['pistol', 'revolver']], ['3', ['rifle', 'smg', 'minigun']], ['4', ['shotgun', 'sniper', 'crossbow', 'blastgun']], ['5', ['blade']], ['6', ['fists', 'bat', 'sledge']], ['7', ['grenade', 'molotov', 'shuriken']], ['8', ['charge', 'rocket', 'flamethrower']], ['9', ['tether']], ['0', ['toolgun']], ['B', ['sword', 'longsword', 'axe']]];
+
+// ---------------------------------------------------------------- Blast Shotgun: explosive slugs. Only from the spawn menu (Weapons), then on key 4
+ICONS.blastgun = ICONS.shotgun + '<path d="M19 2l1 2.2 2.3-.6-1.2 2 2 1.3-2.4.4.3 2.4-1.9-1.5-1.6 1.8-.1-2.4-2.4-.5 2.1-1.2-1-2.2 2.3.8z"/>';
+GUNS.blastgun = Object.assign({}, GUNS.shotgun, {
+  id: 'blastgun', name: 'Blast Shotgun', short: 'Blast', locked: true, slug: true, icon: ICONS.blastgun,
+  hint: '[LMB] fire  ·  explosive slugs: one hit blows a subject apart' + GUN_HINT, rate: 1.0, impulse: 30, damage: 40, spread: 0.022, pellets: 5, recoil: 0.13, kick: 3.4, fl: 2.2,
+  build(g, p) {
+    GUNS.shotgun.build.call(this, g, p);
+    const red = GM.g('blastRed', () => new THREE.MeshStandardMaterial({ color: 0x8a1a10, roughness: 0.38, metalness: 0.55 })), hz = GM.g('blastHz', () => new THREE.MeshStandardMaterial({ color: 0xf2b21a, roughness: 0.45, emissive: 0x2a1800 }));
+    g.traverse(o => { if (o.isMesh && o.material === GM.black) o.material = red; });
+    for (let i = 0; i < 4; i++) g.add(gCyl(0.0126, 0.0126, 0.012, hz, 0.4 + i * 0.045, 0.02));
+  },
+  // where the slugs went: everyone hit comes apart, and the first thing hit gets a small blast
+  slugs(hitH, first) {
+    for (const [h, e] of hitH) { Wounds.destroy(h, e.d); explode(e.p, 0.55, 2.4, { noPlayer: true }); }
+    if (!hitH.size && first) explode(first.p.clone().addScaledVector(first.n, 0.08), 0.45, 2.2, { noPlayer: true });
+  },
+});
 
 // blunt weapons: a short sweep in the direction of the stroke
 function bluntStrike(T, B, ang, heavy) {

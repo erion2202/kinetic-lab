@@ -266,7 +266,7 @@ function explode(pos, power, radius, opts) {
       b.velocity.x += dir.x * dv + rand(-1, 1) * f; b.velocity.y += dir.y * dv + rand(0, 2) * f; b.velocity.z += dir.z * dv + rand(-1, 1) * f;
       b.angularVelocity.x += rand(-6, 6) * f; b.angularVelocity.z += rand(-6, 6) * f;
     } else if (ud.type === 'player') {
-      const dv = 12 * f;
+      if (opts && opts.noPlayer) continue; const dv = 12 * f;
       b.velocity.x += dir.x * dv; b.velocity.y += dir.y * dv * 0.8; b.velocity.z += dir.z * dv;
     } else {
       const dv = 24 * f / (1 + b.mass / 60);
@@ -284,8 +284,8 @@ function explode(pos, power, radius, opts) {
   if (G.player) {
     const d = G.player.eyePos().distanceTo(pos);
     const k = clamp(1 - d / (R * 3.2), 0, 1);
-    FX.addShake(k * 1.2 * power);
-    if (d < R * 1.3) { SFX.muffleEar(clamp(1 - d / (R * 1.3), 0, 1)); FX.flash = Math.max(FX.flash, 0.5 * (1 - d / (R * 1.3))); }
+    const own = opts && opts.noPlayer; FX.addShake(k * (own ? 0.35 : 1.2) * power);
+    if (!own && d < R * 1.3) { SFX.muffleEar(clamp(1 - d / (R * 1.3), 0, 1)); FX.flash = Math.max(FX.flash, 0.5 * (1 - d / (R * 1.3))); }
   }
   // stickers/charges nearby also go off (chain)
   for (const s of G.stickers) if (s.kind === 'charge' && !s.detonating && s.worldPos(new V3()).distanceTo(pos) < R * 0.5) s.detonate(rand(0.1, 0.3));
