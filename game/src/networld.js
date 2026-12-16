@@ -110,6 +110,7 @@ Object.assign(Net, {
     if (hold) { R.shoulderR = Y(0.12).multiply(X(aimA)); R.elbowR = X(two ? -0.25 : -0.12); }
     if (two) { R.shoulderL = Y(-0.6).multiply(X(aimA + 0.12)); R.elbowL = X(-0.7); }
     R.spine1 = X(cr * 0.35 + 0.05 * run); R.spine2 = X(-pi * 0.15); R.neck = X(-pi * 0.55);
+    if (q.kk) { R.hipR = X(-1.72); R.kneeR = X(0.06); R.ankleR = X(0.32); R.hipL = X(0.1 - cr * 1.25); R.kneeL = X(0.12 + cr * 2.0); R.spine1 = X(-0.12 + cr * 0.35); } // frozen mid-kick, right leg straight out in front
     // forward kinematics from the pelvis out
     const Qy = new Q4().setFromAxisAngle(_nwY, a.y + Math.PI), floor = a.p.y - 0.95, bp = M.bind.pelvis;
     M.Wq.pelvis = Qy.clone(); M.Wp.pelvis = new V3(bp.x, 0, bp.z).applyQuaternion(Qy).add(new V3(a.p.x, floor + bp.y - cr * 0.42, a.p.z));
@@ -130,7 +131,9 @@ const _nwX = new V3(1, 0, 0), _nwY = new V3(0, 1, 0), _nwI = new Q4();
 { // small changes to the first part
   const ini = Net.init; Net.init = function () { const r = ini.apply(this, arguments); this.hook(Wounds, 'blowTrunk', 'Wounds.blowTrunk', { bc: true, block: () => false }); this.hook(Wounds, 'destroy', 'Wounds.destroy', { bc: true, block: () => undefined }); return r; };
   const enc = Net.enc, dec = Net.dec; Net.enc = function (x) { if (x && x === Phys.anchor) return { _A: 1 }; return enc.call(this, x); }; Net.dec = function (x) { if (x && x._A) return Phys.anchor; return dec.call(this, x); };
-  const rel = Net.relay; Net.relay = function (d, to) { if (d && d.t === 'pose') d.sk = this.mySkin(); return rel.call(this, d, to); };
+  const rel = Net.relay; Net.relay = function (d, to) { if (d && d.t === 'pose') { d.sk = this.mySkin(); if (Admin.on && Admin.kick) d.kk = 1; } return rel.call(this, d, to); };
+  // admin [I]: the leg out in front, drawn after the camera is placed each frame so it follows you exactly
+  const uc = Player.prototype.updateCamera; Player.prototype.updateCamera = function (alpha, rdt) { const r = uc.apply(this, arguments); try { Admin.legFrame(rdt || 0.016); } catch (e) { console.warn('leg', e); } return r; };
   const onr = Net.onRelay; Net.onRelay = function (from, d) { if (d && d.t === 'proj' && this.role === 'guest' && this.ready && from === this.hostId()) { this.proj(d); return; } return onr.call(this, from, d); };
   const beg = Net.began; Net.began = function () { if (this.role === 'guest' && this.waiting) { this.allow++; try { for (const s of G.stickers.slice()) s.remove(); for (const p of G.projectiles.slice()) p.dispose(); } finally { this.allow--; } } return beg.call(this); };
   const pan = Net.panel; Net.panel = function (body) {

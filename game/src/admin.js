@@ -25,6 +25,7 @@ const Admin = {
       this.typed = ''; this.toggle(); if (this.tool0 >= 0) G.player.selectTool(this.tool0); return true; // keep the tool that was in hand before the code
     }
     this.typed = '';
+    if (code === 'KeyI' && this.on) { this.kick = !this.kick; toast(this.kick ? 'Leg out: frozen mid-kick [I]' : 'Leg back down'); SFX.whoosh(null, 0.2, 0.4); return true; }
     if (code === 'KeyO' && this.on) {
       const h = UI.aimHuman; if (!h) toast('Aim at a person and press O'); else if (!Costume.can(h)) toast(h.isDummy ? 'Crash dummies have nothing to wear' : 'Heal them first (R)', 'warn');
       else { toast(Costume.toggle(h) ? h.name + ' is ready for the beach, 1920s style' : h.name + ' has their own clothes back'); SFX.whoosh(h.center(), 0.25, 0.35); }
@@ -35,8 +36,8 @@ const Admin = {
     return true;
   },
   toggle() {
-    this.on = !this.on; this.cancel(); SFX.beep(null, this.on ? 1320 : 660, 0.12);
-    toast(this.on ? 'ADMIN MODE ON  ·  L: pick two people  ·  O: bathing suit' : 'Admin mode off');
+    this.on = !this.on; this.cancel(); if (!this.on) this.kick = false; SFX.beep(null, this.on ? 1320 : 660, 0.12);
+    toast(this.on ? 'ADMIN MODE ON  ·  L: pick two people  ·  O: bathing suit  ·  I: leg out' : 'Admin mode off');
   },
   cancel() { this.picking = false; this.picks.length = 0; },
   // a click while picking
@@ -149,4 +150,17 @@ const Admin = {
     if (!this.rings.length) { if (!this.picks.length) return; const g = new THREE.RingGeometry(0.34, 0.39, 40).rotateX(-PI / 2); for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xff4f7b, transparent: true, opacity: 0.9, depthWrite: false })); m.visible = false; G.scene.add(m); this.rings.push(m); } }
     this.rings.forEach((r, i) => { const h = this.picks[i]; r.visible = !!h && !h.removed; if (r.visible) r.position.set(h.pelvis.position.x, h.groundY + 0.012, h.pelvis.position.z); });
   },
+
+  // ------------------------------------------------------------ [I] your own leg, frozen out in front as if mid-kick
+  // your online body (same skin) posed like the other players see you; only the right leg is drawn, the rest is folded away
+  legFrame(rdt) {
+    const P = G.player, want = this.on && this.kick && G.state === 'playing' && !Cars.me && !P.noclip;
+    if (!want) { if (this.leg && this.leg.man) this.leg.man.vis.root.visible = false; return; }
+    const sk = Net.mySkin(); if (!this.leg) this.leg = { g: { visible: true }, sk: null, man: null, ph: 0, spd: 0, cr: 0, pi: 0, p: new V3(), y: 0 };
+    const a = this.leg; if (!a.man || a.sk !== sk) { Net.dress(a, sk); if (!a.man) return; a.man.vis.mesh.castShadow = true; }
+    a.pose = { tl: 'hand', kk: 1 }; a.p.set(P.body.position.x, P.body.position.y, P.body.position.z); a.y = P.yaw; a.pi = 0; a.spd = 0; a.cr = clamp(P.crouch, 0, 1);
+    Net.pose(a, rdt); a.man.vis.root.visible = true;
+    PART_NAMES.forEach((n, i) => a.man.vis.bones[i].scale.setScalar(AD_LEG.has(n) ? 1 : 1e-4));
+  },
 };
+const AD_LEG = new Set(['thighR', 'shinR', 'footR']);
