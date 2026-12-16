@@ -256,7 +256,7 @@ const UI = {
       '<b>LMB</b> use tool / press buttons &nbsp; <b>RMB</b> grab &nbsp; <b>P</b> freeze a body part &nbsp; <b>E</b> alt action',
       '<b>1-0</b>, <b>B</b> weapons, same key again for the next one &nbsp; <b>E</b> aims guns',
       '<b>M</b> worlds &nbsp; <b>Q</b> spawn menu &nbsp; <b>F</b> subject actions / drive a car',
-      '<b>N</b> spawn subject &nbsp; <b>R</b> revive all &nbsp; <b>Z</b> undo &nbsp; <b>Del</b> clear props &nbsp; <b>K</b> clear everything',
+      '<b>N</b> spawn subject &nbsp; <b>L</b> people across the map &nbsp; <b>R</b> revive all &nbsp; <b>Z</b> undo &nbsp; <b>Del</b> clear props &nbsp; <b>K</b> clear everything',
       '<b>T</b> slow-mo 25% / 10% &nbsp; <b>G</b> gravity &nbsp; <b>X</b> freeze time &nbsp; <b>V</b> noclip',
       '<b>U</b> wheels forward / back / stop &nbsp; Toolgun [0]: weld, hinge, wheel &nbsp; Esc &gt; Scenes: save / load',
       '<b>H</b> hide this help &nbsp; <b>Esc</b> pause',
@@ -406,6 +406,7 @@ const UI = {
       case 'KeyR': if (!Grabber.active) Game.reviveAll(); break; // while holding: turn it (see Grabber.turning)
       case 'KeyP': freezeAim(Grabber.active ? Grabber.active.body : this.aimBody, G.input.keys.ShiftLeft || G.input.keys.ShiftRight); break;
       case 'KeyN': Game.spawnHumanAhead(); break;
+      case 'KeyL': Game.spawnRandom(5); break; // (in admin mode L picks two people instead: admin.js takes the key first)
       case 'KeyT': if (G.timeScale >= 1) Game.setSlowmo(true); else if (G.timeScale > 0.15) { G.timeScale = 0.1; toast('Slow motion 10%'); SFX.whoosh(null, 0.4, 0.2); } else Game.setSlowmo(false); break; // 25% > 10% > normal
       case 'KeyG': Game.setGravity(!G.gravityOn); break;
       case 'KeyX': Game.setTimeFrozen(!G.physicsFrozen); break;

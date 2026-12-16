@@ -112,6 +112,27 @@ const Talk = {
   witness(v, p) { let n = 0; this.near(p, 13, (h, d) => { if (h === v || h.state !== 'active' || h.fleeT > 0 || n > 1 || Math.random() > 0.5 || G.time - (h.witT || -99) < 12) return; h.witT = G.time; h.fear = Math.min(1, (h.fear || 0) + 0.5); if (this.say(h, 'witness', { p: 2, at: toT(v.pelvis.position) }) !== null) n++; }); },
   boom(p) { let n = 0; this.near(p, 40, (h, d) => { h.fear = Math.min(1, (h.fear || 0) + 0.7); if (h.state !== 'active' || n > 2) return; if (h.expr) h.expr.gesture('cover', rand(1.2, 2.4), {}); if (Math.random() < 0.5 && this.say(h, 'boom', { p: 3 }) !== null) n++; }); },
 
+  // ---------------------------------------------------------------- someone with a gun in sight: each person either runs or puts their hands up
+  // (decided once per person; they keep reacting while they can see the gun, and calm down a few seconds after it is gone)
+  gunSight(h, up, armed, e, dist) {
+    if (h.isDummy || h.foe || h.held || !h.conscious) return;
+    let sees = false;
+    if (up && armed && dist < 18) {
+      const hp = h.parts.head.body.position, q = h.parts.chest.body.quaternion, fw = new CV3(0, 0, 1); q.vmult(fw, fw);
+      const tx = e.x - hp.x, tz = e.z - hp.z, l = Math.hypot(tx, tz) || 1, facing = (fw.x * tx + fw.z * tz) / l;
+      if ((facing > -0.15 || dist < 4) && !Phys.raycast(toT(hp), e, GROUP.STATIC)) sees = true;
+    }
+    if (sees) {
+      h.gunSeen = G.time;
+      if (!h.gunMode) { h.gunMode = (Math.sin(h.id * 12.9898 + 4.1) * 43758.5453 % 1 + 1) % 1 < 0.5 ? 'run' : 'up'; h.fear = 1; if (h.gunMode === 'run') this.say(h, 'flee', { p: 3 }); else this.say(h, 'aimed', { p: 2 }); if (h.gunMode === 'run' && G.time - (h.lastGrunt || -9) > 2 && Math.random() < 0.5) { h.lastGrunt = G.time; Voice.cry(h, 0.5); } }
+      if (h.gunMode === 'run') { h.fleeX = e.x + rand(-1, 1); h.fleeZ = e.z + rand(-1, 1); h.fleeT = Math.max(h.fleeT || 0, rand(5, 8)); if (h.mode !== 'stroll') { h.modeWasGun = h.mode; h.mode = 'stroll'; } }
+      else { h.scared = 2; h.fear = 1; h.expr.gesture('up', 1.2, {}); h.backT = 0.4; } // facing the gun, slowly backing away
+    } else if (h.gunMode && G.time - (h.gunSeen || 0) > 3) {
+      if (h.gunMode === 'up' && up) this.say(h, 'relief', { p: 1 }); h.gunMode = null;
+    }
+    if (!(h.fleeT > 0) && h.modeWasGun && !h.gunMode) { h.mode = h.modeWasGun; h.modeWasGun = null; }
+  },
+
   // ---------------------------------------------------------------- what they notice by themselves
   update(dt) {
     this.t -= dt; if (this.t > 0) return; this.t = 0.2; const P = G.player, e = P.eyePos(), T = P.tool, d = G.camera.getWorldDirection(new V3()), armed = !Cars.me && T && (T.muz || T.id === 'crossbow' || T.id === 'rocket') && G.state === 'playing' && !P.noclip;
@@ -119,6 +140,7 @@ const Talk = {
     const calm = []; for (const h of G.humans) {
       if (h.isDummy || h.removed || h.mate) continue; h.fear = Math.max(0, (h.fear || 0) - 0.02); const b = h.pelvis.position, dist = Math.hypot(b.x - e.x, b.z - e.z), up = h.state === 'active', was = h.aimT || 0; h.aimT = aim === h ? Math.min(3, was + 0.2) : Math.max(0, was - 0.1);
       if (up && aim === h && h.aimT > 0.3 && !(h.fleeT > 0) && !h.foe) { h.scared = 2; h.fear = 1; h.expr.gesture('up', 1.2, {}); h.backT = dist < 5 ? 0.5 : 0; this.say(h, 'aimed', { p: 2 }); } else if (h.scared && h.aimT <= 0) { h.scared -= 0.2; if (h.scared <= 0) { h.scared = 0; if (up) this.say(h, 'relief', { p: 1 }); } }
+      this.gunSight(h, up, armed, e, dist);
       if (h.state === 'crawl') { if (Math.random() < (dist < 7 ? 0.035 : 0.015)) this.say(h, h.vitality < 35 ? 'weak' : dist < 5 ? 'beg' : 'crawl', { p: 2 }); continue; } if (h.state === 'held') { if (h.stateTime > 4 && Math.random() < 0.03) this.say(h, 'held', { p: 1 }); continue; }
       if (h.state === 'fallen') { if (h.slope && h.stateTime > 0.5 && Math.random() < 0.12) this.say(h, 'tumble', { p: 3 }); else if (!G.gravityOn && Math.random() < 0.02) this.say(h, 'zero', { p: 1 }); else if (h.vitality < 40 && Math.random() < 0.03) this.say(h, 'weak', { p: 2 }); continue; }
       if (!up || h.fleeT > 0 || h.fear > 0.35 || h.scared || h.action) continue; calm.push([h, dist]);

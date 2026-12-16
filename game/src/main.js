@@ -322,6 +322,22 @@ const Game = {
     if (sel.kind === 'human') spawnSelected(p.clone().add(new V3(0, 0.3, 0)), null, sel);
     else spawnSelected(p, new V3(0, 1, 0), sel);
   },
+  // [L]: a few people turn up in random free spots around the map (on the ground, not inside anything, not on roofs)
+  spawnRandom(n) {
+    if (Net.guest) { toast('Only the host can add people', 'warn'); return; }
+    const B = G.bounds || { minX: -40, maxX: 40, minZ: -30, maxZ: 30 }, P = G.player.body.position; let made = 0;
+    for (let t = 0; t < n * 16 && made < n; t++) {
+      if (G.humans.length >= G.settings.maxHumans) { toast(`Subject limit reached (${G.settings.maxHumans}) - change it in Settings`); break; }
+      const x = rand(B.minX + 2, B.maxX - 2), z = rand(B.minZ + 2, B.maxZ - 2); if (Math.hypot(x - P.x, z - P.z) < 3) continue;
+      const indoor = World.cur && (World.cur.id === 'lab' || World.cur.id === 'machines'), top = Phys.raycast(new V3(x, indoor ? 2.6 : 60, z), new V3(x, -3, z), GROUP.STATIC | GROUP.PROP); // halls have a roof: look from below it if (!top || top.normal.y < 0.85 || top.point.y > 1.5 || (top.body.ud && top.body.ud.type === 'prop')) continue;
+      const y = top.point.y; let free = true;
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (Phys.raycast(new V3(x, y + 1, z), new V3(x + dx * 0.45, y + 1, z + dz * 0.45), GROUP.STATIC | GROUP.PROP)) { free = false; break; }
+      if (!free) continue;
+      const h = new Human({ variant: Math.random() < 0.5 ? 'male' : 'female', position: new V3(x, y + 0.02, z), yaw: rand(0, 6.283), mode: 'wander' });
+      pushUndo(h.name, () => h.remove()); made++;
+    }
+    if (made) { toast(made === 1 ? 'Someone turned up somewhere on the map' : `${made} people turned up around the map`); SFX.click(1100); } else if (G.humans.length < G.settings.maxHumans) toast('No free spot found - try again');
+  },
   spawnHumanAhead() {
     this._nv = ((this._nv || 0) + 1) % 2;
     this.spawnAhead(SPAWN_ITEMS[this._nv]);
