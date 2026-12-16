@@ -407,7 +407,7 @@ const Game = {
   },
 
   frame(now) {
-    requestAnimationFrame((t) => this.frame(t));
+    if (!G.vr) requestAnimationFrame((t) => this.frame(t)); // in VR the headset asks for each frame (vr.js)
     let rdt = (now - this.last) / 1000; this.last = now;
     if (!(rdt > 0)) rdt = 0.016;
     rdt = Math.min(rdt, 0.1);
