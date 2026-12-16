@@ -206,3 +206,8 @@ kbd { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2)
 .click-box small { color: var(--dim); letter-spacing: 1px; font-size: 13px; }
 #quitScreen { background: #06090b; align-items: center; justify-content: center; z-index: 10; }
 #clickResume { cursor: pointer; }
+
+/* scenes (pause menu > Scenes) */
+.scn-row { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
+.scn-info { flex: 1; display: flex; flex-direction: column; gap: 3px; } .scn-info b { font-weight: 500; font-size: 15px; } .scn-info small { color: var(--dim); font-size: 12px; }
+.scn-row .btn[disabled] { opacity: 0.35; pointer-events: none; }
