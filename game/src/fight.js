@@ -18,17 +18,49 @@ const Fight = {
   stop(h) { h.foe = null; h.fightT = 0; if (h.modeWasF) { h.mode = h.modeWasF; h.modeWasF = null; } h.wander = null; },
   foePos(h) { const f = h.foe; return f && f.body ? f.body.position : null; },
   // ------------------------------------------------------------ hitting a player
-  hitPlayer(p, n, dir) {
-    if (p === G.player && !Net.ctx) { this.hurtMe(n, dir); return; }
-    for (const r of Net.remotes.values()) if (r.player === p) { Net.relay({ t: 'phurt', n, d: [dir.x, dir.y, dir.z] }, r.id); return; }
-    if (p === G.player) this.hurtMe(n, dir);
+  // p: a player in this world (yours, or a guest's on the host); k: how hard it throws them (m/s); by: who did it
+  hitPlayer(p, n, dir, k, by) {
+    if (p === this.me()) { this.hurtMe(n, dir, k, by); return; }
+    for (const r of Net.remotes.values()) if (r.player === p) { Net.relay({ t: 'phurt', n, d: [dir.x, dir.y, dir.z], k, by }, r.id); return; }
   },
   hp: 100, lastHurt: -99, outT: 0,
-  hurtMe(n, dir) {
-    if (this.outT > 0 || G.player.noclip) return; const P = G.player; this.hp = Math.max(0, this.hp - n); this.lastHurt = G.realTime;
-    FX.flashColor.setRGB(1, 0.05, 0.03); FX.flash = Math.max(FX.flash, 0.35 + n / 60); FX.addShake(0.25 + n / 50); P.body.velocity.x += dir.x * 4.5; P.body.velocity.z += dir.z * 4.5; P.body.velocity.y += 1.6;
+  hurtMe(n, dir, k, by) {
+    if (this.outT > 0 || G.player.noclip) return; const P = G.player, kk = k === undefined || k === null ? 4.5 : k; this.hp = Math.max(0, this.hp - n); this.lastHurt = G.realTime;
+    FX.flashColor.setRGB(1, 0.05, 0.03); FX.flash = Math.max(FX.flash, 0.35 + n / 60); FX.addShake(0.25 + n / 50); P.body.velocity.x += dir.x * kk; P.body.velocity.z += dir.z * kk; P.body.velocity.y += 1.6 + Math.max(0, dir.y) * kk;
     SFX.impact(P.eyePos(), 0.7, 'mat'); if (SFX.grunt) SFX.grunt(P.eyePos(), 120, 0.5); this.bar();
-    if (this.hp <= 0) { this.outT = 3; toast('You were knocked out'); }
+    if (this.hp <= 0) { this.outT = 3; toast('You were knocked out' + (by ? ' by ' + by : '')); } else if (by && n >= 8) toast(by + ' hit you');
+  },
+
+  // ------------------------------------------------------------ other players get hurt like everyone else (online, worked out on the host)
+  me() { return Net.ctx && Net.p0 ? Net.p0 : G.player; },
+  mp() { return Net.role === 'host' && Net.remotes.size > 0; },
+  everyone() { const l = [this.me()]; for (const r of Net.remotes.values()) if (r.ready) l.push(r.player); return l; },
+  byName() { return Net.ctx ? Net.ctx.name : Net.name; },
+  // the first player a shot from o along d meets before maxT (a capsule round each player body), not counting the shooter
+  rayPlayers(o, d, maxT, shooter) {
+    let best = null;
+    for (const p of this.everyone()) {
+      if (p === shooter || p.noclip) continue; const b = p.body.position, ax = b.x, ay = b.y - 0.62, az = b.z, sy = 1.36;
+      const wx = o.x - ax, wy = o.y - ay, wz = o.z - az, B = d.y * sy, C = sy * sy, D = d.x * wx + d.y * wy + d.z * wz, E = sy * wy, den = C - B * B;
+      let t = den > 1e-6 ? (B * E - C * D) / den : -D, s = clamp((E + B * t) / C, 0, 1); t = clamp(-(D - B * s), 0, maxT); s = clamp((E + B * t) / C, 0, 1);
+      const px = o.x + d.x * t - ax, py = o.y + d.y * t - (ay + sy * s), pz = o.z + d.z * t - az, gap = Math.hypot(px, py, pz);
+      if (gap < 0.32 && t < maxT && (!best || t < best.t)) best = { p, t: Math.max(0, t - Math.sqrt(Math.max(0, 0.1 - gap * gap))), head: s > 0.83 };
+    }
+    return best;
+  },
+  shot(hit, dmg, d, o) {
+    const n = Math.min(250, dmg * 0.9 * (hit.head ? 1.8 : 1)), at = o.clone().addScaledVector(d, hit.t);
+    this.hitPlayer(hit.p, n, d, 2 + Math.min(10, dmg * 0.06), this.byName());
+    if (Blood.enabled) Blood.spray(at, d.clone().negate(), d, 3, 0.35, false); FX.sparks(at, d.clone().negate(), 4, 2, [2.5, 0.2, 0.15]);
+    if (Net.ctx) Net.relay({ t: 'hit' }, Net.ctx.id); else UI.hitmarker();
+  },
+  blast(pos, R, power) {
+    for (const p of this.everyone()) {
+      const b = p.body.position, dx = b.x - pos.x, dy = b.y - pos.y, dz = b.z - pos.z, d = Math.hypot(dx, dy, dz); if (d >= R) continue;
+      let f = Math.pow(1 - d / R, 1.3) * power; if (d > 0.6) { const h = Phys.raycast(pos, toT(b), GROUP.STATIC); if (h && h.distance < d - 0.3) f *= 0.25; }
+      const n = Math.min(250, 85 * f); if (n < 2) continue; const dir = new V3(dx, dy, dz); if (d < 1e-3) dir.set(0, 1, 0); dir.normalize(); dir.y += 0.4; dir.normalize();
+      this.hitPlayer(p, n, dir, p === this.me() ? 0 : 10 * Math.min(f, 1.8)); // your own body is already thrown by explode()
+    }
   },
   bar() {
     let el = $('hpBar'); if (!el) { el = document.createElement('div'); el.id = 'hpBar'; el.innerHTML = '<i></i>'; $('hud').appendChild(el); }
@@ -62,6 +94,6 @@ const Fight = {
     // whoever hurt them (the player, or a guest acting through the host)
     const hit = Human.prototype.hit; Human.prototype.hit = function (part, amount, dir, impulse, kind) { const r = hit.apply(this, arguments); if (!Net.guest && amount > 2 && G.player && kind !== 'blast') Fight.provoke(this, G.player); return r; };
     const heal = Human.prototype.heal; Human.prototype.heal = function () { Fight.stop(this); return heal.apply(this, arguments); };
-    const onr = Net.onRelay; Net.onRelay = function (from, d) { if (d && d.t === 'phurt' && this.role === 'guest') { Fight.hurtMe(+d.n || 0, new V3(d.d[0], d.d[1], d.d[2])); return; } return onr.call(this, from, d); };
+    const onr = Net.onRelay; Net.onRelay = function (from, d) { if (d && d.t === 'phurt' && this.role === 'guest') { Fight.hurtMe(+d.n || 0, new V3(d.d[0], d.d[1], d.d[2]), typeof d.k === 'number' ? d.k : undefined, typeof d.by === 'string' ? d.by.slice(0, 24) : null); return; } return onr.call(this, from, d); };
   },
 };

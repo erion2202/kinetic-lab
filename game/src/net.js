@@ -116,9 +116,10 @@ const Net = {
   // run fn as if the guest were the player: their camera, their tools, their hold
   as(r, fn) {
     const P0 = G.player, cam = G.camera, cp = cam.position.clone(), cq = cam.quaternion.clone(), A0 = Grabber.active, I0 = G.input, X0 = this.ctx, p = r.player;
+    const Pz = this.p0; this.p0 = X0 ? Pz : P0; // p0: your own player, while a guest's turn is being played
     G.player = p; Grabber.active = r.grab; G.input = r.input; this.ctx = r;
     p.eyePos(cam.position); cam.quaternion.setFromEuler(new THREE.Euler(p.pitch, p.yaw, 0, 'YXZ')); cam.updateMatrixWorld();
-    try { return fn(); } finally { r.grab = Grabber.active; G.player = P0; Grabber.active = A0; G.input = I0; cam.position.copy(cp); cam.quaternion.copy(cq); cam.updateMatrixWorld(); this.ctx = X0; }
+    try { return fn(); } finally { r.grab = Grabber.active; G.player = P0; Grabber.active = A0; G.input = I0; cam.position.copy(cp); cam.quaternion.copy(cq); cam.updateMatrixWorld(); this.ctx = X0; this.p0 = Pz; }
   },
   posed(r, q, snap) {
     const p = r.player, b = p.body; p.yaw = q.y; p.pitch = q.pi; p.crouch = q.c ? 1 : 0; r.input.keys.KeyR = !!q.r;

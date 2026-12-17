@@ -101,7 +101,8 @@ function gunTool(o) {
       for (let i = 0; i < (this.pellets || 1); i++) {
         const { o, d } = camRay(sp); let from = o, left = this.pierce || 0, gone = 0, skip = new Set();
         for (;;) {
-          const hit = Phys.raycast(from, o.clone().addScaledVector(d, 250), MASK_SOLID, skip.size ? { ignore: b => skip.has(b) } : undefined); if (!gone && i < 3) FX.tracer(mw, hit ? hit.point : o.clone().addScaledVector(d, 250)); if (!hit) break; const ud = hit.body.ud || {}, dist = o.distanceTo(hit.point); gone++;
+          const hit = Phys.raycast(from, o.clone().addScaledVector(d, 250), MASK_SOLID, skip.size ? { ignore: b => skip.has(b) } : undefined); if (!gone && i < 3) FX.tracer(mw, hit ? hit.point : o.clone().addScaledVector(d, 250)); const pl = Fight.mp() ? Fight.rayPlayers(from, d, hit ? from.distanceTo(hit.point) : 250, G.player) : null; if (pl) { Fight.shot(pl, this.slug ? 300 : this.damage, d, from); break; } // another player in the way
+          if (!hit) break; const ud = hit.body.ud || {}, dist = o.distanceTo(hit.point); gone++;
           if (hitH && !first) first = { p: hit.point.clone(), n: hit.normal.clone(), d: d.clone() }; if (hitH && ud.type === 'human' && !hitH.has(ud.human)) hitH.set(ud.human, { p: hit.point.clone(), d: d.clone() });
           if (heads && ud.type === 'human' && ud.part === 'head') { const e = heads.get(ud.human) || { n: 0, dist, d: d.clone(), p: hit.point.clone() }; e.n++; heads.set(ud.human, e); }
           Wounds.cur.range = dist; const burst = this.headBurst && ud.type === 'human' && ud.part === 'head' && Gore.canDestroy(ud.human) && !Slice.isLost(ud.human, 'head'); applyHit(hit, d, this.impulse, this.damage, 'bullet'); if (burst) Gore.destroyHead(ud.human, d, hit.point);

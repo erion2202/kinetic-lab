@@ -280,6 +280,7 @@ function explode(pos, power, radius, opts) {
     affected.add(b);
   }
   for (const [h, e] of humans) h.onExplosion(e.f, e.dir.normalize());
+  if (typeof Fight !== 'undefined' && Fight.mp()) Fight.blast(pos, R, power); // online: the other players are hurt and thrown too
   Gore.blast(pos, R, power); // loose remains are thrown around too
   // camera shake and ear muffle based on distance to player
   if (G.player) {
