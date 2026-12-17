@@ -19,8 +19,8 @@ const MC = {
     if (h.gait) h.gait.reset();
   },
   // the nearest free person, or a new one
-  subject(at, r) {
-    let best = null, bd = r; for (const h of G.humans) { if (h.removed || h.inMachine || h.cutS || h.mate || h.headless || h.held) continue; const p = h.pelvis.position, d = Math.hypot(p.x - at.x, p.z - at.z); if (d < bd) { bd = d; best = h; } }
+  subject(at, r, skip) {
+    let best = null, bd = r; for (const h of G.humans) { if (h.removed || h.inMachine || h.cutS || h.mate || h.headless || h.held || (skip && skip.has(h))) continue; const p = h.pelvis.position, d = Math.hypot(p.x - at.x, p.z - at.z); if (d < bd) { bd = d; best = h; } }
     if (best) return best;
     if (G.humans.length >= G.settings.maxHumans) { toast(`Subject limit reached (${G.settings.maxHumans}) - change it in Settings`, 'warn'); return null; }
     this._n = (this._n || 0) + 1; const h = new Human({ variant: this._n % 2 ? 'male' : 'female', position: at.clone(), yaw: 0, mode: 'stay' }); pushUndo(h.name, () => h.remove()); return h;
@@ -320,4 +320,125 @@ function makeCannon(cx, cz, targetX) {
   makeButton(cx + 0.6, cz - 2.6, Math.PI, 'FIRE', 'Load the nearest person', () => { if (m.h) return; const h = MC.subject(new V3(cx - 2, 0, cz - 3), 9); if (!h) return; if (h.state === 'getup' || h.state === 'active') h.fall(); for (const b of MC.bodies(h)) { b._mask = b.collisionFilterMask; b.collisionFilterMask = 0; } MC.place(h, o.clone().addScaledVector(dir, 1.35), inTube); h.inMachine = true; m.h = h; m.t = 1.5; SFX.beep(o, 900, 0.1); toast(h.name + ' is in the cannon...'); }, 0xff3b2f);
   makeButton(cx - 0.6, cz - 2.6, Math.PI, 'POWER', 'Change the charge', () => { m.spd = m.spd === 22 ? 30 : m.spd === 30 ? 14 : 22; toast('Cannon power: ' + Math.round(m.spd * 3.6) + ' km/h'); }, 0xffb347);
   return m;
+}
+
+// ---------------------------------------------------------------- 8. wrecker: a six-tonne pendulum hammer that sweeps across a stage (along X)
+function makeWrecker(cx, cz) {
+  const M = ENV.mats, py = 12.6, L = 11.2, st = 0.5, hx = 1.1, hy = 0.75, hz = 1.3, T = 4.4, yel = KT.std('metal', { color: 0xe0a012, roughness: 0.5, metalness: 0.35 }), dk = KT.std('metal', { color: 0x3a4047, roughness: 0.45, metalness: 0.75 }), chrome = new THREE.MeshStandardMaterial({ color: 0xe6eaee, roughness: 0.12, metalness: 1 });
+  sBox(cx, st / 2, cz, 18, st, 5, M.plate, { tile: 1, surface: 'metal' }); for (const s of [-1, 1]) sBox(cx, st + 0.006, cz + s * 2.3, 18, 0.012, 0.25, M.hazard, { noPhys: true, cast: false });
+  const f = new THREE.Group(), top = py + 0.5;
+  for (const s of [-1, 1]) for (const lx of [-1, 1]) { const a = new V3(cx + lx * 4.2, 0, cz + s * 3.4), b = new V3(cx + lx * 0.5, top, cz + s * 3.1), mid = a.clone().add(b).multiplyScalar(0.5), len = a.distanceTo(b), q = new Q4().setFromUnitVectors(new V3(0, 1, 0), b.clone().sub(a).normalize()); const leg = kBox(0.5, len, 0.5, 0.05, yel, 0, 0, 0); leg.position.copy(mid); leg.quaternion.copy(q); f.add(leg); sBox(mid.x, mid.y, mid.z, 0.5, len, 0.5, null, { quat: q, surface: 'metal' }); f.add(kBox(1, 0.12, 1, 0.02, dk, a.x, 0.06, a.z)); }
+  for (const s of [-1, 1]) f.add(kBox(6.6, 0.32, 0.32, 0.04, dk, cx, 3.2, cz + s * 3.32), kBox(3.2, 0.32, 0.32, 0.04, dk, cx, 8.4, cz + s * 3.2));
+  f.add(kBox(1.6, 1.0, 7.4, 0.08, yel, cx, top + 0.3, cz), kBox(1.64, 0.18, 7.44, 0.02, M.hazard, cx, top - 0.2, cz), kCyl(0.36, 0.36, 6.4, chrome, cx, py, cz, Math.PI / 2, 0, 0, 24));
+  MC.show(kModel('m:wrecker', () => f));
+  // the pendulum, built hanging straight down from the pivot
+  const g = new THREE.Group(); g.add(kBox(0.34, L - hy, 0.34, 0.04, dk, 0, -(L - hy) / 2, 0), kBox(0.9, 0.5, 0.9, 0.06, yel, 0, -0.1, 0));
+  for (const s of [-1, 1]) g.add(kCyl(0.06, 0.06, L - 1.5, M.steel, 0, -(L - 1.5) / 2 - 0.3, s * 0.9, 0, 0, s * 0.08, 8));
+  g.add(kBox(hx * 2, hy * 2, hz * 2, 0.12, dk, 0, -L, 0), kBox(hx * 2 + 0.04, 0.28, hz * 2 + 0.04, 0.03, M.hazard, 0, -L + 0.35, 0), kBox(hx * 2 + 0.04, 0.28, hz * 2 + 0.04, 0.03, M.hazard, 0, -L - 0.35, 0));
+  for (const sx of [-1, 1]) for (let i = 0; i < 5; i++) for (const sz of [-1, 1]) g.add(kMesh(new THREE.SphereGeometry(0.05, 8, 6), chrome, sx * (hx + 0.01), -L - 0.55 + i * 0.27, sz * (hz - 0.2)));
+  const pend = MC.show(kBakeMesh(g)); pend.position.set(cx, py, cz);
+  const b = MC.kin([new CANNON.Box(new CV3(hx, hy, hz))], cx, py - L, cz), snd = new Motor(new V3(cx, 3, cz), { f: 40, lp: 300, nf: 380, noise: 0.6, gain: 0.35 });
+  const m = { on: false, A: 0, ph: 0, th: 0, w: 0, hits: new Map(), lastSign: 0 }, at = (th, out) => out.set(cx + Math.sin(th) * L, py - Math.cos(th) * L, cz), _p = new V3(), _q = new Q4(), _z = new V3(0, 0, 1);
+  m.physicsStep = h => {
+    m.A += clamp((m.on ? 1.08 : 0) - m.A, -0.18 * h, 0.18 * h); if (m.A < 1e-3 && !m.on) { m.A = 0; m.ph = 0; }
+    const w = 2 * PI / T, th = m.A * Math.sin(m.ph), th2 = m.A * Math.sin(m.ph + w * h); m.ph += w * h; m.th = th; m.w = (th2 - th) / h;
+    at(th, _p); b.position.set(_p.x, _p.y, _p.z); at(th2, _p); b.velocity.set((_p.x - b.position.x) / h, (_p.y - b.position.y) / h, 0); _q.setFromAxisAngle(_z, th); b.quaternion.set(_q.x, _q.y, _q.z, _q.w); b.angularVelocity.set(0, 0, m.w);
+  };
+  m.update = dt => {
+    pend.rotation.z = m.th; const sp = Math.abs(m.w) * L; snd.set(Math.min(1, sp / 12), 0);
+    const sg = Math.sign(m.th); if (sg && sg !== m.lastSign && sp > 6) SFX.whoosh(new V3(cx, 1.5, cz), 0.6, 0.7); if (sg) m.lastSign = sg;
+    if (sp < 3) return; const inv = _q.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w).invert(), dir = new V3(Math.cos(m.th) * Math.sign(m.w), Math.sin(m.th) * Math.sign(m.w), 0);
+    for (const hm of G.humans) { if (hm.removed || (m.hits.get(hm) || 0) > G.time) continue; for (const q of MC.bodies(hm)) { const l = new V3(q.position.x - b.position.x, q.position.y - b.position.y, q.position.z - b.position.z).applyQuaternion(inv); if (Math.abs(l.x) > hx + 0.25 || Math.abs(l.y) > hy + 0.25 || Math.abs(l.z) > hz + 0.25) continue; m.hits.set(hm, G.time + 0.8); hm.fall(); hm.hit(q.ud.part, Math.min(90, sp * 5), dir, 0, 'blunt'); if (hm.conscious && !hm.isDummy) SFX.scream(hm.center(), hm.voice, true); SFX.impact(toT(q.position), 1, 'body'); FX.addShake(0.3 * clamp(1 - G.player.eyePos().distanceTo(toT(q.position)) / 18, 0, 1)); if (hm.isDummy) Debris.burst('plastic', toT(q.position), 6, 0.15, 5); break; } }
+    for (const p of G.props) { if (!p.alive) continue; const q = p.body.position, l = new V3(q.x - b.position.x, q.y - b.position.y, q.z - b.position.z).applyQuaternion(inv); if (Math.abs(l.x) > hx + 0.4 || Math.abs(l.y) > hy + 0.4 || Math.abs(l.z) > hz + 0.4) continue; if (p.explosive) p.detonate(0.01); else if (p.def.brk) p.shatter(dir.clone()); }
+  };
+  m.reset = () => { m.on = false; m.A = m.ph = m.th = m.w = 0; b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0); b.quaternion.set(0, 0, 0, 1); at(0, _p); b.position.set(_p.x, _p.y, _p.z); pend.rotation.z = 0; snd.stop(); m.hits.clear(); };
+  m.reset(); G.machines.push(m);
+  signMesh(signTexture('8', 'WRECKER', 'Six-tonne pendulum hammer', '#ff7a1a'), 4.4, 1.1, cx, top + 1.5, cz + 0.1, 0);
+  const bz = cz + 5.6, stand = (n, x) => new V3(x, st + 0.02, cz + rand(-0.3, 0.3));
+  makeButton(cx - 5, bz, 0, 'SWING', 'Hammer on / off', () => { m.on = !m.on; toast(m.on ? 'Wrecker swinging - stay off the stage' : 'Wrecker slowing down'); SFX.machine(new V3(cx, 3, cz)); }, 0xff3b2f);
+  makeButton(cx - 3.8, bz, 0, 'LOAD', 'One person on the stage', () => { const h = MC.subject(new V3(cx - 4, 0, cz + 7), 9); if (h) { h.resetAt(stand(0, cx + rand(-0.4, 0.4)), rand(0, 6.28)); h.mode = 'stay'; } }, 0x2d9cff);
+  makeButton(cx - 2.6, bz, 0, 'LINE UP', 'Three people in its path', () => { for (const x of [-5, 0, 5]) { if (G.humans.length >= G.settings.maxHumans) { toast('Subject limit reached - change it in Settings', 'warn'); break; } const h = new Human({ variant: Math.random() < 0.5 ? 'male' : 'female', position: stand(0, cx + x), yaw: rand(0, 6.28), mode: 'stay' }); pushUndo(h.name, () => h.remove()); } }, 0xffb347);
+  return m;
+}
+
+// ---------------------------------------------------------------- 9. drop tower: up 15 m, then free fall, and the platform stops dead
+function makeDropTower(cx, cz) {
+  const M = ENV.mats, top = 15.2, y0 = 0.35, R = 1.6, blue = KT.std('metal', { color: 0x2c5f94, roughness: 0.5, metalness: 0.3 }), dk = KT.std('metal', { color: 0x3a4047, roughness: 0.45, metalness: 0.75 }), H = top + 2.6;
+  const f = new THREE.Group(); for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const x = cx + sx * (R + 0.55), z = cz + sz * (R + 0.55); f.add(kBox(0.36, H, 0.36, 0.04, blue, x, H / 2, z)); sBox(x, H / 2, z, 0.36, H, 0.36, null, { surface: 'metal' }); for (let y = 2.4; y < H - 0.5; y += 2.4) f.add(kBox(0.1, 0.1, 2 * R + 1.1, 0.01, dk, x, y, cz, 0, 0, 0), kBox(2 * R + 1.1, 0.1, 0.1, 0.01, dk, cx, y + 1.2, z)); f.add(kBox(0.8, 0.12, 0.8, 0.02, dk, x, 0.06, z)); }
+  f.add(kBox(2 * R + 1.6, 1.2, 2 * R + 1.6, 0.08, blue, cx, H + 0.5, cz), kBox(2 * R + 1.64, 0.2, 2 * R + 1.64, 0.02, M.hazard, cx, H - 0.05, cz)); for (let i = 0; i < 4; i++) f.add(kCyl(0.06, 0.06, H - 0.6, M.steel, cx + (i % 2 ? 1 : -1) * (R + 0.3), H / 2, cz + (i < 2 ? -1 : 1) * 0.6, 0, 0, 0, 8));
+  sBox(cx, 0.05, cz, 2 * R + 1.6, 0.1, 2 * R + 1.6, dk, { surface: 'metal' }); MC.show(kModel('m:drop', () => f));
+  const pg = new THREE.Group(); pg.add(kBox(2 * R, 0.24, 2 * R, 0.04, M.plate), kBox(2 * R + 0.04, 0.08, 2 * R + 0.04, 0.01, M.hazard, 0, -0.09, 0)); for (const [w, d, x, z] of [[2 * R, 0.12, 0, R - 0.06], [2 * R, 0.12, 0, -R + 0.06], [0.12, 2 * R, R - 0.06, 0], [0.12, 2 * R, -R + 0.06, 0]]) pg.add(kBox(w, 0.22, d, 0.02, M.yellow, x, 0.2, z)); const pm = MC.show(kBakeMesh(pg));
+  const b = MC.kin([new CANNON.Box(new CV3(R, 0.12, R)), ...[[R, 0.11, 0.06, 0, R - 0.06], [R, 0.11, 0.06, 0, -R + 0.06], [0.06, 0.11, R, R - 0.06, 0], [0.06, 0.11, R, -R + 0.06, 0]].map(([a, c, d, x, z]) => ({ shape: new CANNON.Box(new CV3(a, c, d)), off: new CV3(x, 0.2, z) }))], cx, y0, cz), snd = new Motor(new V3(cx, 4, cz), { f: 70, lp: 500, nf: 700, gain: 0.3 });
+  const lampM = new THREE.MeshBasicMaterial({ color: 0x002010 }), lamp = MC.show(kCyl(0.14, 0.16, 0.24, lampM, cx, H + 1.25, cz), false);
+  const m = { st: 'idle', t: 0, y: y0, v: 0, brakes: false };
+  m.physicsStep = h => {
+    let v = 0; if (m.st === 'up') { v = m.y < top - 1 ? 2.4 : 0.8; if (m.y >= top) { m.y = top; v = 0; m.st = 'hold'; m.t = 0; SFX.beep(new V3(cx, top, cz), 600, 0.25); } }
+    else if (m.st === 'fall') { v = m.v - 9.81 * h; if (m.brakes && m.y < 5) v = Math.min(-1.2, v + 22 * h); if (m.y + v * h <= y0) { const sp = -v; m.y = y0; v = 0; m.st = 'idle'; m.t = 0; SFX.impact(new V3(cx, 0.6, cz), Math.min(1, sp / 12), 'metal'); if (sp > 6) { SFX.clang(new V3(cx, 0.6, cz), 'metal'); FX.addShake(0.5 * clamp(1 - G.player.eyePos().distanceTo(new V3(cx, 1, cz)) / 20, 0, 1)); FX.sparks(new V3(cx, 0.4, cz), new V3(0, 1, 0), 30, 6); m.slam(sp); } } }
+    m.y += v * h; m.v = v; b.velocity.set(0, v, 0); b.position.set(cx, m.y - v * h, cz);
+  };
+  // the stop at the bottom: everyone riding lands on their legs at that speed
+  m.slam = sp => { for (const hm of G.humans) { const p = hm.pelvis.position; if (hm.removed || Math.abs(p.x - cx) > R + 0.3 || Math.abs(p.z - cz) > R + 0.3 || p.y > y0 + 3) continue; const k = sp / 17; hm.fall(); for (const n of ['footL', 'footR', 'shinL', 'shinR']) hm.damage(n, 95 * k, 'impact'); for (const n of ['thighL', 'thighR', 'pelvis']) hm.damage(n, 70 * k, 'impact'); hm.damage('chest', 30 * k, 'impact'); if (k > 0.75 && !hm.isDummy) hm.consciousness -= 60 * k; if (hm.isDummy) Debris.burst('plastic', hm.center(), 10, 0.2, 4); SFX.impact(hm.center(), 1, 'body'); } };
+  m.update = dt => { m.t += dt; MC.mat(b, pm); snd.set(m.st === 'up' ? 1 : 0, 0); if (m.st === 'fall' && !m.screamed) { m.screamed = true; for (const hm of G.humans) { const p = hm.pelvis.position; if (!hm.removed && !hm.isDummy && hm.conscious && Math.abs(p.x - cx) < R + 0.3 && Math.abs(p.z - cz) < R + 0.3 && p.y > 5) SFX.scream(hm.center(), hm.voice, true); } } if (m.st !== 'fall') m.screamed = false; const on = m.st !== 'idle'; lampM.color.setRGB(...(m.st === 'hold' ? ((G.time * 4) % 1 < 0.5 ? [8, 0.6, 0.3] : [0.4, 0.05, 0.02]) : on ? [0.4, 6, 1.2] : [0.02, 0.3, 0.08])); if (m.st === 'hold' && m.t > 2.2) { m.st = 'fall'; m.v = 0; SFX.whoosh(new V3(cx, top, cz), 0.9, 0.9); } };
+  m.reset = () => { m.st = 'idle'; m.y = y0; m.v = 0; m.t = 0; b.velocity.set(0, 0, 0); b.position.set(cx, y0, cz); MC.mat(b, pm); snd.stop(); };
+  m.reset(); G.machines.push(m);
+  signMesh(signTexture('9', 'DROP TOWER', '15 metres of free fall', '#4aa3ff'), 3.8, 0.95, cx, H + 0.5, cz + R + 0.82, 0);
+  const bx = cx + R + 2.4;
+  makeButton(bx, cz + 1.2, -Math.PI / 2, 'RIDE', 'Up, wait, drop', () => { if (m.st !== 'idle') { toast('The ride is already running'); return; } m.st = 'up'; m.t = 0; SFX.machine(new V3(cx, 1, cz)); toast(m.brakes ? 'Going up - brakes are ON' : 'Going up - no brakes!'); }, 0xff3b2f);
+  makeButton(bx, cz, -Math.PI / 2, 'LOAD', 'Two people on the platform', () => { if (m.st !== 'idle') { toast('Wait until the platform is down'); return; } const used = new Set(); for (const s of [-1, 1]) { const h = MC.subject(new V3(bx + 2, 0, cz + s * 2), 9, used); if (h) { used.add(h); h.resetAt(new V3(cx + s * 0.6, y0 + 0.14, cz + rand(-0.5, 0.5)), rand(0, 6.28)); h.mode = 'stay'; } } }, 0x2d9cff);
+  makeButton(bx, cz - 1.2, -Math.PI / 2, 'BRAKES', 'Soft stop on / off', () => { m.brakes = !m.brakes; toast(m.brakes ? 'Brakes ON: it slows down before the bottom' : 'Brakes OFF: it stops dead at the bottom'); }, 0x39c06a);
+  return m;
+}
+
+// ---------------------------------------------------------------- 10. steamroller: back and forth along a track; whoever lies there is rolled flat
+function makeRoller(x0, x1, cz) {
+  const M = ENV.mats, R = 1.0, W = 2.7, yel = KT.std('metal', { color: 0xe0a012, roughness: 0.5, metalness: 0.35 }), dk = KT.std('metal', { color: 0x30353b, roughness: 0.4, metalness: 0.8 }), mid = (x0 + x1) / 2, Lt = x1 - x0;
+  sBox(mid, 0.01, cz, Lt + 3, 0.02, W + 1.4, KT.std('asphalt', { color: 0x9a9a9a }), { tile: 2, noPhys: true, cast: false }); for (const s of [-1, 1]) sBox(mid, 0.022, cz + s * (W / 2 + 0.5), Lt + 3, 0.004, 0.16, M.yellow, { noPhys: true, cast: false });
+  for (const x of [x0 - 1.4, x1 + 1.4]) sBox(x, 0.35, cz, 0.5, 0.7, W + 1.4, M.hazard, { tile: 1, surface: 'metal' });
+  const g = new THREE.Group(), drum = new THREE.Group(); drum.add(kCyl(R, R, W, dk, 0, 0, 0, Math.PI / 2, 0, 0, 40)); for (let i = 0; i < 12; i++) drum.add(kBox(0.04, 0.02, W + 0.02, 0.005, M.steel, Math.cos(i / 12 * 6.283) * (R + 0.005), Math.sin(i / 12 * 6.283) * (R + 0.005), 0, 0, 0, i / 12 * 6.283 + Math.PI / 2)); for (const s of [-1, 1]) drum.add(kCyl(0.45, 0.45, 0.06, yel, 0, 0, s * (W / 2 + 0.03), Math.PI / 2, 0, 0, 24));
+  const body = kGroup(kBox(0.25, 1.5, W + 0.6, 0.04, yel, 0, 0.8, 0), kBox(3.0, 1.2, W + 0.2, 0.1, yel, -2.0, 1.4, 0), kBox(1.6, 1.4, 1.6, 0.06, dk, -2.4, 2.7, 0), kBox(1.64, 0.1, 1.64, 0.02, yel, -2.4, 3.45, 0), kCyl(0.09, 0.09, 1.2, dk, -1.2, 2.6, 0.8), kBox(0.02, 0.9, 1.2, 0.005, new THREE.MeshStandardMaterial({ color: 0x1a2228, roughness: 0.05, metalness: 0.3 }), -1.59, 2.75, 0), kBox(3.04, 0.18, W + 0.24, 0.02, M.hazard, -2.0, 0.9, 0)); for (const s of [-1, 1]) body.add(kBox(0.2, 1.6, 0.2, 0.03, yel, 0, 0.6, s * (W / 2 + 0.2)), kCyl(0.55, 0.55, 0.4, M.belt, -2.9, 0.55 - 0.0, s * (W / 2 - 0.1), Math.PI / 2, 0, 0, 24));
+  g.add(body); const gm = MC.show(g); const dm = MC.show(drum);
+  const kb = new CANNON.Body({ mass: 0, type: CANNON.Body.KINEMATIC, material: Phys.mats.static, collisionFilterGroup: GROUP.STATIC, collisionFilterMask: ~GROUP.HUMAN, allowSleep: false }); kb.addShape(new CANNON.Box(new CV3(R * 0.85, R * 0.85, W / 2))); kb.addShape(new CANNON.Box(new CV3(1.5, 1.2, W / 2 + 0.1)), new CV3(-2.0, 1.4, 0)); kb.ud = { type: 'static', surface: 'metal' }; Phys.world.addBody(kb); // passes through people (they are rolled flat by hand below), pushes everything else
+  const snd = new Motor(new V3(mid, 1, cz), { f: 34, lp: 260, nf: 320, noise: 0.8, gain: 0.45 }), m = { on: false, x: x0, dir: 1, w: 0, a: 0, done: new Set() };
+  m.physicsStep = h => { const v = 2.2 * m.w * m.dir; m.x += v * h; if (m.x > x1) { m.x = x1; m.dir = -1; } if (m.x < x0) { m.x = x0; m.dir = 1; } kb.position.set(m.x - v * h, R, cz); kb.velocity.set(v, 0, 0); const q = new Q4().setFromAxisAngle(new V3(0, 1, 0), m.dir > 0 ? 0 : Math.PI); kb.quaternion.set(q.x, q.y, q.z, q.w); };
+  const under = p => Math.abs(p.x - m.x) < R * 0.75 && Math.abs(p.z - cz) < W / 2 + 0.05 && p.y < 0.75;
+  m.update = dt => {
+    MC.hop(m, dt, 0, m.on ? 1 : 0, 0.6); m.a -= 2.2 * m.w * m.dir / R * dt; snd.set(m.w, 0);
+    gm.position.set(m.x, R - 0.05, cz); gm.rotation.y = m.dir > 0 ? 0 : Math.PI; dm.position.set(m.x, R, cz); dm.rotation.z = m.a;
+    if (m.w < 0.1) return;
+    for (const hm of G.humans.slice()) {
+      const bs = MC.bodies(hm), in_ = bs.filter(q => under(q.position)); if (!in_.length) continue;
+      for (const q of in_) { if (q.position.y > 0.1) q.position.y = 0.1; if (q.velocity.y > 0) q.velocity.y = 0; q.velocity.x *= 0.5; q.velocity.z *= 0.5; }
+      if (!hm.isDummy && hm.conscious && !m.done.has(hm)) { hm.pain = 100; SFX.scream(hm.center(), hm.voice, true); }
+      hm.fall(); for (const q of in_) hm.damage(q.ud.part, 60 * dt * 10, 'impact');
+      if ((in_.some(q => q.ud.part === 'chest' || q.ud.part === 'pelvis' || q.ud.part === 'head')) && !m.done.has(hm)) { m.done.add(hm); MC.kill(hm, 'Rolled flat'); }
+      MC.flatten(hm, p => under(p), hm.isDummy ? 0.55 : 0.32);
+      if (MC.wet(hm) && Math.random() < dt * 8) { const p = toT(in_[0].position); Wounds.gush(new V3(p.x, 0.08, p.z), new V3(-m.dir, 0.15, rand(-1, 1)).normalize(), 0.8, hm); MC.pool(new V3(p.x, 0, p.z), 2, 0.4, 160); }
+      if (hm.isDummy && Math.random() < dt * 6) Debris.burst('plastic', toT(in_[0].position), 3, 0.08, 3);
+    }
+    for (const p of G.props.slice()) { const q = p.body.position; if (!p.alive || !under(q)) continue; if (p.explosive) p.detonate(0.01); else if (p.def.brk) p.shatter(new V3(0, 0.4, 0)); else if (!p.def.hard && p.squash) p.squash(0.12, 0); }
+  };
+  m.reset = () => { m.on = false; m.w = 0; m.x = x0; m.dir = 1; kb.velocity.set(0, 0, 0); kb.position.set(x0, R, cz); snd.stop(); m.done.clear(); gm.position.set(x0, R - 0.05, cz); dm.position.set(x0, R, cz); };
+  m.reset(); G.machines.push(m);
+  signMesh(signTexture('10', 'STEAMROLLER', '12 tonnes, back and forth', '#ffcc33'), 4, 1, mid, 3.2, cz - W / 2 - 1.6, 0);
+  const bx = x0 + 2, bz = cz + W / 2 + 2.4;
+  makeButton(bx, bz, 0, 'ROLL', 'Roller on / off', () => { m.on = !m.on; toast(m.on ? 'Steamroller rolling' : 'Steamroller stopping'); SFX.machine(new V3(m.x, 1, cz)); }, 0xff3b2f);
+  makeButton(bx + 1.2, bz, 0, 'LOAD', 'Lay a person across the track', () => { const h = MC.subject(new V3(bx + 2, 0, bz + 2), 9); if (!h) return; const x = clamp(m.x + m.dir * 7 + rand(-1, 1), x0 + 2, x1 - 2); MC.place(h, new V3(x, 0.24, cz), new Q4().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0))); h.setState(h.isDummy ? 'dummy' : 'fallen'); h.strapped = G.time + 40; }, 0x2d9cff);
+  return m;
+}
+
+// ---------------------------------------------------------------- the new wings: overhead crane, stacked goods, signs
+function factoryExtras(W, D, H, grey, rust, M) {
+  const y = H - 3.6, wood = KT.std('wood', { color: 0x9a7f63 }), crate = KT.std('wood', { color: 0xb08a5e }), drumR = KT.std('metal', { color: 0x9c2a22, roughness: 0.5, metalness: 0.4 }), drumB = KT.std('metal', { color: 0x2a4f8a, roughness: 0.5, metalness: 0.4 });
+  // crane runway along both long walls, with a bridge and a hoist hanging over each wing
+  for (const s of [-1, 1]) { sBox(0, y, s * (D / 2 - 2.4), W - 4, 0.7, 0.5, M.yellow, { noPhys: true }); for (let x = -W / 2 + 4; x < W / 2 - 3; x += 8.5) sBox(x, y - 0.55, s * (D / 2 - 2.4), 0.3, 0.4, 0.3, grey, { noPhys: true }); }
+  for (const bx of [-52, 54]) { sBox(bx, y + 0.65, 0, 1.2, 1.1, D - 4.6, M.yellow, { noPhys: true }); sBox(bx, y + 0.65, 0, 1.24, 0.22, D - 4.56, M.hazard, { noPhys: true }); const hz = bx < 0 ? 5 : 2; sBox(bx, y - 0.2, hz, 1.8, 1.2, 1.4, grey, { noPhys: true }); MC.show(kGroup(kCyl(0.04, 0.04, 5, M.steel, bx - 0.3, y - 3.3, hz, 0, 0, 0, 6), kCyl(0.04, 0.04, 5, M.steel, bx + 0.3, y - 3.3, hz, 0, 0, 0, 6), kBox(0.9, 0.5, 0.4, 0.05, M.yellow, bx, y - 5.9, hz), kTorus(0.32, 0.07, rust, bx, y - 6.5, hz, 0, 0, 0, 10, 24))); }
+  // stacks of crates and drums against the walls
+  const stack = (x, z, n, rot) => { for (let i = 0; i < n; i++) { const k = hash2(x, z, i), s = 1.0 + k * 0.3, yy = Math.floor(i / 3) * 1.2; sBox(x + (i % 3) * 1.4 * Math.cos(rot), yy + s / 2, z + (i % 3) * 1.4 * Math.sin(rot), s, s, s, crate, { tile: 1, surface: 'wood' }); } };
+  stack(-66, -38, 7, 0); stack(-66, 34, 6, 0); stack(62, 36, 8, Math.PI); stack(40, 37, 5, 0);
+  const drums = []; for (const [x0, z0] of [[-44, 38], [66, -37], [48, 38]]) for (let i = 0; i < 6; i++) { const x = x0 + (i % 3) * 0.7, z = z0 + Math.floor(i / 3) * 0.7; drums.push([x, z, i]); sBox(x, 0.45, z, 0.6, 0.9, 0.6, null, { surface: 'metal' }); }
+  for (const [x, z, i] of drums) MC.show(kCyl(0.3, 0.3, 0.9, i % 2 ? drumR : drumB, x, 0.45, z, 0, 0, 0, 20));
+  // pallets
+  for (const [x, z] of [[-60, -36], [58, 30], [-40, 37]]) { sBox(x, 0.08, z, 1.2, 0.16, 1.0, wood, { tile: 1, surface: 'wood' }); sBox(x, 0.6, z, 1.1, 0.9, 0.9, new THREE.MeshStandardMaterial({ map: TEX.cardboard, color: 0xe0c4a0, roughness: 0.9 }), { tile: 1, surface: 'cardboard' }); }
+  signMesh(signTexture('W', 'WEST WING', 'Wrecker  -  Drop tower', '#ff7a1a'), 7, 1.75, -W / 2 + 0.7, 9, 0, Math.PI / 2);
+  signMesh(signTexture('E', 'EAST WING', 'Steamroller', '#ffcc33'), 7, 1.75, W / 2 - 0.7, 9, 0, -Math.PI / 2);
 }

@@ -226,7 +226,7 @@ const Halls = {
   // windows of each hall: [x, y, z, width, height, inward normal z]
   WIN: {
     lab: (() => { const l = []; for (let x = -40; x <= 40; x += 8) for (const s of [-1, 1]) l.push([x, 11.3, s * 35.98, 5, 2.2, -s]); return l; })(),
-    machines: (() => { const l = []; for (let x = -34; x <= 34; x += 8.5) for (const s of [-1, 1]) l.push([x, 8.2, s * 26.99, 6, 4.6, -s]); return l; })(),
+    machines: (() => { const l = []; for (let x = -63.75; x <= 63.75; x += 8.5) for (const s of [-1, 1]) l.push([x, 8.2, s * 41.99, 6, 4.6, -s]); return l; })(),
   },
   K: { lab: 0.06, machines: 0.1 }, built: {}, t: { value: 0 },
   beamMat() {
@@ -274,7 +274,7 @@ const Halls = {
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = G.maxAniso || 4; return this.ct = t;
   },
   clutter(id) {
-    const B = { lab: [44, 34, 0.004], machines: [36, 25, 0.004] }[id]; if (!B) return null; const n = id === 'lab' ? 110 : 140;
+    const B = { lab: [44, 34, 0.004], machines: [68, 40, 0.004] }[id]; if (!B) return null; const n = id === 'lab' ? 110 : 260;
     const geo = new THREE.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2); const mat = new THREE.MeshStandardMaterial({ map: this.clutterTex(), transparent: true, alphaTest: 0.02, depthWrite: false, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -3 });
     mat.onBeforeCompile = sh => { sh.vertexShader = 'attribute float aCell;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n  vMapUv = (uv + vec2(mod(aCell, 4.0), 3.0 - floor(aCell / 4.0))) / 4.0;'); };
     mat.customProgramCacheKey = () => 'klClutter';
@@ -335,7 +335,7 @@ const Halls = {
   };
   const em = window.envMaterials; window.envMaterials = function () { const r = em.apply(this, arguments); const M = ENV.mats; Real.ground(M.floor, false, 0.1); Real.ground(M.concrete, true, 0.16); Real.ground(M.darkConcrete, true, 0.16); Real.ground(M.sand, true, 0.18); Real.ground(M.wall, false, 0.07, { grime: 1 }); return r; };
   // air: far things fade into the haze of each place (dusty halls, city air, a warm summer valley)
-  const HAZE = { lab: [0x9ea6ad, 0.0055], machines: [0x9b948a, 0.0075], city: [0xbac6d2, 0.0042], stairs: [0xcdbfae, 0.0026] };
+  const HAZE = { lab: [0x9ea6ad, 0.0055], machines: [0x9b948a, 0.0052], city: [0xbac6d2, 0.0042], stairs: [0xcdbfae, 0.0026] };
   const ap = World.apply; World.apply = function () { const r = ap.apply(this, arguments); const h = HAZE[this.cur && this.cur.id]; G.scene.fog = h ? new THREE.FogExp2(h[0], h[1]) : null; if (Game.pipe) Game.pipe.ssr = SHINE[this.cur && this.cur.id] || 0; return r; };
   // how much each world's floor mirrors what stands on it (polished lab vinyl, sealed factory concrete, dry streets, lawn)
   const SHINE = { lab: 1.05, machines: 0.45, city: 0.1, stairs: 0 };
