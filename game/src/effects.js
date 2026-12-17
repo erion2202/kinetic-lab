@@ -235,7 +235,7 @@ const FX = {
 // ---------------------------------------------------------------------------
 function explode(pos, power, radius, opts) {
   power = power || 1; radius = radius || 7;
-  FX.explosionVisual(pos, opts && opts.mega ? 2.2 : power);
+  FX.explosionVisual(pos, opts && opts.mega ? 3.5 : power);
   SFX.explosion(pos, Math.min(power, 3)); Crowd.scare(pos, 45); Talk.boom(pos);
   const floorHit = Phys.raycast(pos.clone().add(new V3(0, 0.2, 0)), pos.clone().add(new V3(0, -1.5, 0)), GROUP.STATIC);
   if (floorHit) FX.decal(floorHit.point, floorHit.normal, 2.6 * power, 'scorch');
@@ -292,23 +292,24 @@ function explode(pos, power, radius, opts) {
   for (const s of G.stickers) if (s.kind === 'charge' && !s.detonating && s.worldPos(new V3()).distanceTo(pos) < R * 0.5) s.detonate(rand(0.1, 0.3));
 }
 
-// The impact bomb: a gigantic blast (about 24 m) with a fireball, a mushroom cloud, a ground dust wave and a shock ring
+// The impact bomb: an enormous blast (about 60 m) with a fireball, a mushroom cloud about 100 m high, a ground dust wave and shock rings
 function megaExplode(pos) {
-  const p = pos.clone(), up = new V3(0, 1, 0), d = new V3(), A = FX.add, S = FX.smokeP;
+  const K = 2.6, p = pos.clone(), up = new V3(0, 1, 0), d = new V3(), o = new V3(), A = FX.add, S = FX.smokeP;
   const g = Phys.raycast(p.clone().add(new V3(0, 0.3, 0)), p.clone().add(new V3(0, -3, 0)), GROUP.STATIC), gy = g ? g.point.y : p.y - 0.15;
-  explode(p, 7, 9, { mega: true });
-  // fireball: big, slow, rising
-  for (let i = 0; i < 300; i++) { FX.randDir(new V3(0, 0.5, 0), 1, d).multiplyScalar(rand(3, 16)); A.emit(p, d, rand(0.8, 2), rand(5, 8), rand(14, 24), [16, 8, 2.4], [1.2, 0.25, 0.04], 1, 2.2, -3, false); }
+  explode(p, 12, 17, { mega: true });
+  const at = (r, ly) => o.set(p.x + rand(-r, r), Math.max(gy + 0.3, p.y + rand(0, ly)), p.z + rand(-r, r));
+  // fireball: huge, slow, rising
+  for (let i = 0; i < 380; i++) { FX.randDir(new V3(0, 0.5, 0), 1, d).multiplyScalar(rand(3, 16) * K); A.emit(at(3, 3), d, rand(1, 2.6), rand(5, 8) * K, rand(14, 24) * K, [16, 8, 2.4], [1.2, 0.25, 0.04], 1, 2.2, -3 * K, false); }
   // glowing fire carried up into the cloud
-  for (let i = 0; i < 90; i++) { d.set(rand(-2.5, 2.5), rand(10, 17), rand(-2.5, 2.5)); A.emit(p, d, rand(1.8, 3.2), rand(7, 10), rand(12, 18), [10, 4.5, 1.2], [0.6, 0.12, 0.02], 0.9, 0.5, -0.5, false); }
+  for (let i = 0; i < 140; i++) { d.set(rand(-2.5, 2.5) * K, rand(10, 17) * K, rand(-2.5, 2.5) * K); A.emit(at(2, 2), d, rand(2.2, 4), rand(7, 10) * K, rand(12, 18) * K, [10, 4.5, 1.2], [0.6, 0.12, 0.02], 0.9, 0.5, -0.5 * K, false); }
   // the stem and the cap of the mushroom cloud
-  for (let i = 0; i < 150; i++) { d.set(rand(-1.4, 1.4), rand(5, 15), rand(-1.4, 1.4)); S.emit(p.clone().add(new V3(rand(-1, 1), 0, rand(-1, 1))), d, rand(8, 12), rand(6, 9), rand(14, 22), [0.2, 0.17, 0.15], [0.38, 0.36, 0.35], rand(0.6, 0.85), 0.36, -0.4, false); }
-  for (let i = 0; i < 190; i++) { const a = rand(0, Math.PI * 2), r = rand(2, 8); d.set(Math.cos(a) * r, rand(14, 19), Math.sin(a) * r); S.emit(p, d, rand(9, 13), rand(10, 14), rand(24, 36), [0.24, 0.19, 0.16], [0.45, 0.43, 0.42], rand(0.6, 0.85), 0.42, -0.25, false); }
+  for (let i = 0; i < 220; i++) { d.set(rand(-1.4, 1.4) * K, rand(5, 15) * K, rand(-1.4, 1.4) * K); S.emit(at(2.5, 1), d, rand(11, 16), rand(6, 9) * K, rand(14, 22) * K, [0.2, 0.17, 0.15], [0.38, 0.36, 0.35], rand(0.6, 0.85), 0.36, -0.4 * K, false); }
+  for (let i = 0; i < 300; i++) { const a = rand(0, Math.PI * 2), r = rand(2, 8) * K; d.set(Math.cos(a) * r, rand(14, 19) * K, Math.sin(a) * r); S.emit(at(2, 1), d, rand(12, 17), rand(10, 14) * K, rand(24, 36) * K, [0.24, 0.19, 0.16], [0.45, 0.43, 0.42], rand(0.6, 0.85), 0.42, -0.25 * K, false); }
   // dust and smoke rolling out along the ground
-  for (let i = 0; i < 160; i++) { const a = rand(0, Math.PI * 2), r = rand(14, 30); d.set(Math.cos(a) * r, rand(0.5, 2.5), Math.sin(a) * r); S.emit(new V3(p.x, gy + 0.4, p.z), d, rand(3.5, 6.5), rand(5, 7), rand(14, 22), [0.42, 0.36, 0.3], [0.5, 0.47, 0.43], rand(0.5, 0.75), 1.1, -0.15, false); }
-  FX.sparks(p, up, 320, 34);
-  FX.ring(new V3(p.x, gy + 0.08, p.z), up, 48, 0.9, [4, 3, 2]); FX.ring(new V3(p.x, gy + 0.12, p.z), up, 28, 0.55, [6, 4, 2.4]);
-  FX.pointLight(p.clone().add(new V3(0, 3, 0)), 0xffa050, 9000, 2.2, 90);
-  FX.flash = Math.max(FX.flash, G.player ? clamp(1.2 - G.player.eyePos().distanceTo(p) / 80, 0.25, 1) : 1);
-  FX.addShake(1.5); setTimeout(() => SFX.explosion(p, 1.6), 380); // the rolling echo
+  for (let i = 0; i < 250; i++) { const a = rand(0, Math.PI * 2), r = rand(14, 30) * K; d.set(Math.cos(a) * r, rand(0.5, 2.5) * K, Math.sin(a) * r); S.emit(new V3(p.x, gy + 0.6, p.z), d, rand(4.5, 8), rand(5, 7) * K, rand(14, 22) * K, [0.42, 0.36, 0.3], [0.5, 0.47, 0.43], rand(0.5, 0.75), 1.1, -0.15 * K, false); }
+  FX.sparks(p, up, 420, 34 * K);
+  FX.ring(new V3(p.x, gy + 0.08, p.z), up, 48 * K, 1.3, [4, 3, 2]); FX.ring(new V3(p.x, gy + 0.12, p.z), up, 28 * K, 0.8, [6, 4, 2.4]); FX.ring(p.clone().add(new V3(0, 6, 0)), new V3(0, 0, 1).applyAxisAngle(up, rand(0, 6.3)), 30 * K, 1, [3, 2.4, 1.8]);
+  FX.pointLight(p.clone().add(new V3(0, 8, 0)), 0xffa050, 30000, 3, 220);
+  FX.flash = Math.max(FX.flash, G.player ? clamp(1.3 - G.player.eyePos().distanceTo(p) / 200, 0.35, 1) : 1);
+  FX.addShake(1.5); setTimeout(() => SFX.explosion(p, 2), 380); setTimeout(() => SFX.explosion(p, 1.2), 1100); // the rolling echo
 }

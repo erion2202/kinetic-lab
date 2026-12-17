@@ -159,14 +159,14 @@ const PROP_DEFS = {
       return { shapes: [{ shape: new CANNON.Cylinder(0.22, 0.22, 1.1, 14) }], mesh: g };
     } },
   // a fat old aerial bomb: goes off when it hits something hard (dropped, slammed into the floor or a wall, thrown), with a gigantic blast
-  bigBomb: { name: 'Impact Bomb', cat: 'Explosives', desc: 'Drop it or slam it: gigantic blast', mass: 22, hh: 0.16, sound: 'metal', explosive: 7, impact: 4.2, mega: true, damping: 0.04,
+  bigBomb: { name: 'Impact Bomb', cat: 'Explosives', desc: 'Drop it or slam it: enormous blast', mass: 55, hh: 0.32, sound: 'metal', explosive: 7, impact: 4.2, mega: true, damping: 0.04,
     make() {
       const M = PROP_DEFS.bigBomb._m || (PROP_DEFS.bigBomb._m = {
         shell: new THREE.MeshStandardMaterial({ color: 0x4a5236, roughness: 0.55, metalness: 0.45 }),
         band: new THREE.MeshStandardMaterial({ color: 0xd8b21c, roughness: 0.5, metalness: 0.3 }),
         steel: new THREE.MeshStandardMaterial({ color: 0x6b7075, roughness: 0.35, metalness: 0.85 }),
       });
-      const g = new THREE.Group(), body = new THREE.Group(); g.add(body); body.rotation.z = -Math.PI / 2; // built standing up, lies along x
+      const S = 2, g = new THREE.Group(), body = new THREE.Group(); g.add(body); body.rotation.z = -Math.PI / 2; body.scale.setScalar(S); // built standing up at half size, lies along x
       const prof = [[0, -0.46], [0.05, -0.45], [0.1, -0.41], [0.135, -0.33], [0.155, -0.2], [0.16, -0.05], [0.16, 0.12], [0.15, 0.22], [0.12, 0.3], [0.085, 0.36], [0.07, 0.38]].map(a => new THREE.Vector2(a[0], a[1]));
       body.add(new THREE.Mesh(new THREE.LatheGeometry(prof, 32), M.shell));
       for (const y of [-0.27, 0.05]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.162, 0.162, 0.035, 32, 1, true), M.band); b.position.y = y; body.add(b); }
@@ -175,7 +175,7 @@ const PROP_DEFS = {
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.008, 6, 32), M.steel); ring.rotation.x = Math.PI / 2; ring.position.y = 0.52; body.add(ring);
       const nose = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.03, 0.05, 12), M.steel); nose.position.y = -0.47; body.add(nose);
       const led = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), MAT.ledRed); led.position.set(0, 0.12, 0.155); body.add(led); g.userData.led = led;
-      return { shapes: [-0.3, -0.1, 0.1].map(x => ({ shape: new CANNON.Sphere(0.155), offset: new CV3(x, 0, 0) })).concat([{ shape: new CANNON.Sphere(0.09), offset: new CV3(0.33, 0, 0) }, { shape: new CANNON.Sphere(0.15), offset: new CV3(0.46, 0, 0) }]), mesh: g };
+      return { shapes: [-0.3, -0.1, 0.1].map(x => ({ shape: new CANNON.Sphere(0.155 * S), offset: new CV3(x * S, 0, 0) })).concat([{ shape: new CANNON.Sphere(0.09 * S), offset: new CV3(0.33 * S, 0, 0) }, { shape: new CANNON.Sphere(0.15 * S), offset: new CV3(0.46 * S, 0, 0) }]), mesh: g };
     } },
   grenade: { name: 'Live Grenade', cat: 'Explosives', desc: '3 s fuse', mass: 0.45, hh: 0.05, sound: 'metal', explosive: 0.9, fuse: 3.0, hidden: false, damping: 0.1,
     make() {
