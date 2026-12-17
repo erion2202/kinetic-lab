@@ -22,7 +22,7 @@ class Pipeline {
       uniforms: { tDiffuse: { value: null }, uThreshold: { value: 1.0 }, uKnee: { value: 0.5 } },
       vertexShader: FS_VERT,
       fragmentShader: `uniform sampler2D tDiffuse; uniform float uThreshold; uniform float uKnee; varying vec2 vUv;
-        void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb; float l = max(c.r, max(c.g, c.b));
+        void main(){ vec3 c = max(texture2D(tDiffuse, vUv).rgb, vec3(0.0)); if (!(c.r < 1e4 && c.g < 1e4 && c.b < 1e4)) c = vec3(0.0); float l = max(c.r, max(c.g, c.b)); // broken (NaN/inf) pixels give no glow
           float soft = clamp(l - uThreshold + uKnee, 0.0, 2.0 * uKnee); soft = soft * soft / (4.0 * uKnee + 1e-4);
           float w = max(soft, l - uThreshold) / max(l, 1e-4); gl_FragColor = vec4(min(c * w, vec3(40.0)), 1.0); }`,
       depthTest: false, depthWrite: false,
@@ -55,10 +55,11 @@ class Pipeline {
           vec2 dc = vUv - 0.5; float ca = dot(dc, dc) * 0.0035;
           vec3 c = vec3(texture2D(tScene, vUv - dc * ca).r, texture2D(tScene, vUv).g, texture2D(tScene, vUv + dc * ca).b);
           vec3 nb = texture2D(tScene, vUv + vec2(uTexel.x, 0.0)).rgb + texture2D(tScene, vUv - vec2(uTexel.x, 0.0)).rgb + texture2D(tScene, vUv + vec2(0.0, uTexel.y)).rgb + texture2D(tScene, vUv - vec2(0.0, uTexel.y)).rgb;
-          vec3 lc = c / (1.0 + c), ln = nb * 0.25 / (1.0 + nb * 0.25); c = max(vec3(0.0), (lc + (lc - ln) * uSharp)); c = c / max(vec3(1e-4), 1.0 - min(c, vec3(0.999)));
+          c = max(c, vec3(0.0)); if (!(c.r < 1e4 && c.g < 1e4 && c.b < 1e4)) c = vec3(0.0); nb = clamp(nb, vec3(0.0), vec3(4e4)); // a broken pixel is drawn black, not as a white spot
+          vec3 lc = c / (1.0 + c), ln = nb * 0.25 / (1.0 + nb * 0.25); c = clamp(lc + clamp((lc - ln) * uSharp, -0.06, 0.06), vec3(0.0), vec3(0.95)); c = c / (1.0 - c); // sharpening can no longer push a bright edge to pure white
           if (uUseBloom > 0.5) {
             vec3 b = texture2D(tB0, vUv).rgb * 0.30 + texture2D(tB1, vUv).rgb * 0.26 + texture2D(tB2, vUv).rgb * 0.2 + texture2D(tB3, vUv).rgb * 0.14 + texture2D(tB4, vUv).rgb * 0.1;
-            c += b * uBloom;
+            if (b.r < 1e4 && b.g < 1e4 && b.b < 1e4) c += b * uBloom;
           }
           c *= uExposure;
           c = aces(c * 1.42);
@@ -148,7 +149,7 @@ class Pipeline {
           }
           if (hit < 0.5) { gl_FragColor = vec4(0.0); return; }
           vec2 e = smoothstep(0.0, 0.12, huv) * smoothstep(1.0, 0.88, huv);
-          col = texture2D(tColor, huv).rgb; col = col / (1.0 + max(col.r, max(col.g, col.b)) * 0.25);
+          col = max(texture2D(tColor, huv).rgb, vec3(0.0)); if (!(col.r < 1e4 && col.g < 1e4 && col.b < 1e4)) col = vec3(0.0); col = min(col, vec3(6.0)); col = col / (1.0 + max(col.r, max(col.g, col.b)) * 0.25);
           float cosv = max(0.0, dot(-v, n)), fr = 0.12 + 0.88 * pow(1.0 - cosv, 4.0);
           float wear = 0.45 + 0.55 * smoothstep(0.3, 0.75, n2(wp.xz * 0.35) * 0.6 + n2(wp.xz * 1.7) * 0.4);
           float k = uK * fr * wear * e.x * e.y * smoothstep(0.0, 0.04, t) * (1.0 - smoothstep(6.0, 14.0, t));
@@ -206,12 +207,12 @@ class Pipeline {
     rp.__ignoreDepthValues = true; // later draws into the picture must not replace it
     if (ao) {
       const am = this.aoMat.uniforms, inv = camera.projectionMatrixInverse; this.frameN = (this.frameN + 1) % 64;
-      am.tDepth.value = this.rt.depthTexture; am.uProj.value.copy(camera.projectionMatrix); am.uProjInv.value.copy(inv); am.uRes.value.set(this.aoA.width, this.aoA.height); am.uFrame.value = this.frameN;
+      am.tDepth.value = this.rt.depthTexture; am.uProj.value.copy(camera.projectionMatrix); am.uProjInv.value.copy(inv); am.uRes.value.set(this.aoA.width, this.aoA.height); am.uFrame.value = 0; // a fixed noise pattern: a new one every frame made the shading crawl and flicker
       this.pass(this.aoMat, this.aoA);
       const bu = this.aoBlur.uniforms; bu.tDepth.value = this.rt.depthTexture; bu.uProjInv.value.copy(inv);
       bu.tAO.value = this.aoA.texture; bu.uDir.value.set(1 / this.aoA.width, 0); this.pass(this.aoBlur, this.aoB);
       bu.tAO.value = this.aoB.texture; bu.uDir.value.set(0, 1 / this.aoA.height); this.pass(this.aoBlur, this.aoA);
-      if (ssr) { const su = this.ssrMat.uniforms; su.tDepth.value = this.rt.depthTexture; su.tColor.value = this.rt.texture; su.uProj.value.copy(camera.projectionMatrix); su.uProjInv.value.copy(inv); su.uViewInv.value.copy(camera.matrixWorld); su.uRes.value.set(this.ssrA.width, this.ssrA.height); su.uK.value = this.ssr; su.uFrame.value = this.frameN; this.pass(this.ssrMat, this.ssrA);
+      if (ssr) { const su = this.ssrMat.uniforms; su.tDepth.value = this.rt.depthTexture; su.tColor.value = this.rt.texture; su.uProj.value.copy(camera.projectionMatrix); su.uProjInv.value.copy(inv); su.uViewInv.value.copy(camera.matrixWorld); su.uRes.value.set(this.ssrA.width, this.ssrA.height); su.uK.value = this.ssr; su.uFrame.value = 0; this.pass(this.ssrMat, this.ssrA);
         const bm = this.blurMat.uniforms; bm.tDiffuse.value = this.ssrA.texture; bm.uDir.value.set(1 / this.ssrA.width, 0); this.pass(this.blurMat, this.ssrB); bm.tDiffuse.value = this.ssrB.texture; bm.uDir.value.set(0, 1 / this.ssrA.height); this.pass(this.blurMat, this.ssrA); }
       this.aoApply.uniforms.tAO.value = this.aoA.texture; r.autoClear = false; this.pass(this.aoApply, this.rt);
       if (ssr) { this.ssrAdd.uniforms.tR.value = this.ssrA.texture; this.pass(this.ssrAdd, this.rt); }

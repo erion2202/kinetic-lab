@@ -152,7 +152,7 @@ const Game = {
     scene.environment = buildEnvMap(r);
     World.initLab();
 
-    G.camera = new THREE.PerspectiveCamera(G.settings.fov, innerWidth / innerHeight, 0.05, 260);
+    G.camera = new THREE.PerspectiveCamera(G.settings.fov, innerWidth / innerHeight, 0.1, 260); // near 0.1 (was 0.05): twice the depth precision, so thin markings on floors stop flickering
     G.camera.rotation.order = 'YXZ';
     G.vmScene = new THREE.Scene();
     G.vmScene.environment = scene.environment;
@@ -461,9 +461,10 @@ const Game = {
 
     // sun follows the camera (snapped to the shadow texel grid)
     const cp = G.camera.position, sun = G.sun;
-    const texel = 2 * G.sunR / sun.shadow.mapSize.x, gy = G.sunFollowY ? Math.round(clamp(cp.y - 3, 0, 60)) : 0;
-    const sx = Math.round(cp.x / texel) * texel, sz = Math.round(cp.z / texel) * texel;
-    sun.target.position.set(sx, gy, sz); sun.position.set(sx + G.sunOffset.x, gy + G.sunOffset.y, sz + G.sunOffset.z);
+    // snapped in the light's own view (not world x/z), so shadow edges stay still while you walk instead of shimmering
+    const texel = 2 * G.sunR / sun.shadow.mapSize.x, gy = G.sunFollowY ? Math.round(clamp(cp.y - 3, 0, 60)) : 0, sd = _sunD.copy(G.sunOffset).normalize(), sr = _sunR.set(0, 1, 0).cross(sd).normalize(), su = _sunU.copy(sd).cross(sr).normalize();
+    const la = Math.round((cp.x * sr.x + cp.z * sr.z) / texel) * texel, lb = Math.round((cp.x * su.x + gy * su.y + cp.z * su.z) / texel) * texel, lc = cp.x * sd.x + gy * sd.y + cp.z * sd.z;
+    sun.target.position.set(0, 0, 0).addScaledVector(sr, la).addScaledVector(su, lb).addScaledVector(sd, lc); sun.position.copy(sun.target.position).add(G.sunOffset);
 
     FX.update(dt); Talk.frame(); Voice.frame(); if (G.state !== 'playing' && this._talkS === 'playing') Talk.hush(); this._talkS = G.state;
     SFX.updateListener(G.camera);
@@ -497,3 +498,4 @@ Game.init().catch((err) => {
   console.error(err);
   const t = $('loadtext'); if (t) { t.textContent = 'Failed to start: ' + err.message; t.style.color = '#ff6a4d'; }
 });
+const _sunD = new V3(), _sunR = new V3(), _sunU = new V3();

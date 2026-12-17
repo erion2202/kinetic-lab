@@ -71,7 +71,7 @@ function buildFactory() {
   const M = ENV.mats, W = 200, D = 120, H = 18, brick = KT.std('brick', { color: 0xffffff }), conc = KT.std('asphalt', { color: 0xffffff }), rust = KT.std('rust', { roughness: 0.8, metalness: 0.35 }), grey = KT.std('metal', { color: 0x59626b, roughness: 0.5, metalness: 0.6 }), green = KT.std('plaster', { color: 0x6f8a80, roughness: 0.75 }), slab = KT.std('plaster', { color: 0x85827c, roughness: 0.6 });
   void conc; wFloor(); wPlane(W, D, slab, 0, 0, 4);
   // floor markings: walkways and bays
-  const mark = (x, z, w, d, m) => sBox(x, 0.004, z, w, 0.008, d, m || M.paint, { noPhys: true, cast: false });
+  const mark = (x, z, w, d, m) => sBox(x, 0.008, z, w, 0.016, d, m || M.paint, { noPhys: true, cast: false });
   for (const z of [-6.2, 6.4]) mark(0, z, W - 8, 0.12); for (const x of [-16.6, -1.4, 13.6]) mark(x, -14, 0.12, 15.6); mark(-14.5, 15, 0.12, 17); mark(15, 15, 0.12, 17); for (const x of [-38, 38, -68, 68]) mark(x, 0, 0.12, D - 8); for (const z of [-30, 30]) mark(0, z, W - 8, 0.12); for (const [x, z, w, d] of [[-52, -16, 18, 8], [-52, 20, 8, 8], [54, -16, 28, 5]]) { mark(x, z - d / 2, w, 0.1, M.yellow); mark(x, z + d / 2, w, 0.1, M.yellow); mark(x - w / 2, z, 0.1, d, M.yellow); mark(x + w / 2, z, 0.1, d, M.yellow); } for (const [x, z] of [[-24, 13]]) void x, z;
   // shell: brick below, painted above, big windows
   for (const s of [-1, 1]) {
