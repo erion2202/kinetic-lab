@@ -62,6 +62,27 @@ const Anatomy = {
     else if (k === 'spine' && !h.spineHit) { h.spineHit = true; h.organNote = 'Spine hit - legs paralysed'; for (const n of ['thighL', 'thighR', 'shinL', 'shinR']) h.cond[n] = Math.min(h.cond[n], 4); if (h.state === 'active' || h.state === 'getup') h.fall(); }
     else if (k === 'liver') h.damage('abdomen', 12, kind);
   },
+  // ------------------------------------------------------------ what a bullet does, by where it lands (as in real life)
+  // head: through the skull kills at once, the body drops limp; a glancing shot only knocks out. neck: the spine kills at once, the big
+  // arteries bleed out within seconds. chest: heart, lungs and spine (above); a plain chest wound often drops people. belly: the liver bleeds
+  // hard, the gut hurts. pelvis: broken, nobody stands on it. thigh: broken femur, the inside of the thigh holds the femoral artery. shin:
+  // broken. arms: the arm goes limp and hangs. hands, feet: hurt, still used. A glancing hit (bullet nearly along the skin) does far less.
+  shotReact(h, part, hit, dir) {
+    if (Net.guest || h.isDummy || h.removed || h.slain) return;
+    const base = String(part).replace(/~.*$/, ''), n = hit.normal, graze = !!n && -(dir.x * n.x + dir.y * n.y + dir.z * n.z) < 0.28; let bp = null; try { const q = Blood.toBind(h, base, hit.point.clone(), dir.clone()); bp = q && q.p; } catch (e) { bp = null; }
+    const region = bp ? Wounds.region(h, base, bp) : base, W = h.blood && h.blood.wounds, last = W && W[W.length - 1], fresh = last && last.age < 0.1 ? last : null;
+    const bleed = k => { if (fresh) { fresh.rate0 *= k; fresh.sev = (fresh.sev || 1) * k; } }, down = () => { if (h.state === 'active' || h.state === 'getup' || h.state === 'crawl') h.fall(); }, limp = (l, c) => { for (const x of l) if (h.cond[x] !== undefined) h.cond[x] = Math.min(h.cond[x], c); }, dead = why => { h.slain = why; h._shotSlain = true; h.consciousness = -100; h.vitality = 0; h.pain = 0; h.knockOut(); };
+    if (region === 'neck') { if (graze) { bleed(1.5); down(); return; } if (bp && Math.abs(bp.x) < 0.022 && bp.z < 0.01) { dead('Deceased - shot through the spine in the neck'); return; } h.neckT = G.time; h.organNote = 'Shot in the neck - main artery cut'; bleed(3.5); down(); return; }
+    if (base === 'head') { if (graze) { h.organNote = 'Grazed on the head - knocked out'; return; } dead('Deceased - gunshot wound to the head'); return; }
+    if (base === 'chest') { if (!h.heartT && !h.spineHit && !graze && Math.random() < 0.55) down(); return; }
+    if (base === 'abdomen') { if (!graze && bp && bp.x < -0.01) { bleed(2.5); h.liverT = G.time; h.organNote = 'Shot through the liver - bleeding heavily'; } h.pain = 100; if (Math.random() < (graze ? 0.25 : 0.7)) down(); return; }
+    if (base === 'pelvis') { if (graze) { down(); return; } limp(['thighL', 'thighR'], 12); bleed(1.8); h.organNote = h.organNote || 'Pelvis broken - cannot stand'; down(); return; }
+    if (/^thigh/.test(base)) { if (graze) { limp([base], 30); return; } limp([base], 8); down(); const px = h.def.parts[base].pos.x, inner = bp && (base === 'thighL' ? bp.x < px : bp.x > px); if (inner) { bleed(4); h.organNote = 'Femoral artery hit - bleeding out'; } else h.organNote = h.organNote || 'Thigh bone broken'; return; }
+    if (/^shin/.test(base)) { limp([base], graze ? 30 : 10); if (!graze) { down(); h.organNote = h.organNote || 'Shin bone broken'; } return; }
+    if (/^(upperArm|foreArm)/.test(base)) { const s = base.slice(-1); limp([base], graze ? 30 : 6); if (!graze) { limp(['hand' + s], 18); h.organNote = h.organNote || (s === 'L' ? 'Left' : 'Right') + ' arm shot - hangs limp'; } return; }
+    if (/^hand/.test(base)) { limp([base], 15); return; }
+    if (/^foot/.test(base)) { limp([base], 20); return; }
+  },
   update(dt) {
     if (Net.guest) return;
     for (const h of G.humans) {
@@ -69,6 +90,8 @@ const Anatomy = {
       if (h.heartT) { const t = G.time - h.heartT; h.consciousness = Math.max(-25, h.consciousness - dt * 22); if (t > 2.5 && h.conscious) h.knockOut(); if (t > 7 && !h.slain) { h.slain = 'Deceased - shot through the heart'; if (h.state !== 'unconscious') h.knockOut(); } }
       if (h.lungT && h.conscious && G.time - (h.coughT || 0) > rand(1.6, 3.2)) { h.coughT = G.time; const hp = toT(h.parts.head.body.position), f = new V3(Math.sin(h.heading), 0.2, Math.cos(h.heading)); for (let i = 0; i < 5 * Blood.amt; i++) Blood.fling(hp.clone().addScaledVector(f, 0.08), FX.randDir(f, 0.5, new V3()).multiplyScalar(rand(1, 2.6)), rand(0.012, 0.03)); if (Math.random() < 0.35) Voice.cry(h, 0.4); h.consciousness = Math.max(-25, h.consciousness - 3); }
       if (h.spineHit) for (const n of ['thighL', 'thighR', 'shinL', 'shinR']) h.cond[n] = Math.min(h.cond[n], 4);
+      if (h.liverT && !h.slain) { const t = G.time - h.liverT; h.consciousness = Math.min(h.consciousness, 100 - t * 2.6); if (h.state === 'getup' && t < 90) h.setState('fallen'); if (t > 110) { h.slain = 'Deceased - bled out from the liver'; h._shotSlain = true; if (h.state !== 'unconscious') h.knockOut(); } } // weaker by the second, down for good after about half a minute
+      if (h.neckT && !h.slain) { const t = G.time - h.neckT; h.consciousness = Math.max(-25, h.consciousness - dt * 14); if (t > 4 && h.conscious) h.knockOut(); if (t > 14) { h.slain = 'Deceased - bled out from the neck'; h._shotSlain = true; if (h.state !== 'unconscious') h.knockOut(); } }
       // the trunk was torn or cut through: what was inside comes out (once)
       const S = null; if (S && !h._spillDone) { const l = [...S.lost].map(x => x.replace(/~.*$/, '')); if (l.some(x => x === 'abdomen' || x === 'pelvis')) { h._spillDone = true; const b = h.parts.abdomen.body; this.spill(h, toT(b.position), new V3(Math.sin(h.heading), 0, Math.cos(h.heading)), 'belly'); } else if (l.includes('chest') && Gore.enabled) { h._spillDone = true; const b = h.parts.chest.body; this.spill(h, toT(b.position), new V3(Math.sin(h.heading), 0, Math.cos(h.heading)), 'chest'); } }
     }
@@ -80,9 +103,9 @@ const Anatomy = {
     PROP_DEFS.organGut = organ('Intestines', 0.9, real('gut', 0.055)); PROP_DEFS.organLiver = organ('Liver', 1.5, real('liver', 0.05)); PROP_DEFS.organStomach = organ('Stomach', 0.5, real('stomach', 0.04));
     PROP_DEFS.organLung = organ('Lung', 0.6, real('lung', 0.055)); PROP_DEFS.organHeart = organ('Heart', 0.3, real('heart', 0.045));
     // bullets and blades: which organ was hit
-    const ah = window.applyHit; window.applyHit = function (hit, dir, impulse, damage, kind) { const r = ah.apply(this, arguments); const u = hit.body.ud || {}; if (u.type === 'human' && (kind === 'bullet' || kind === 'blade') && /^(chest|abdomen)$/.test(String(u.part))) Anatomy.organHit(u.human, u.part, hit.point, kind, dir); return r; };
+    const ah = window.applyHit; window.applyHit = function (hit, dir, impulse, damage, kind) { const r = ah.apply(this, arguments); const u = hit.body.ud || {}; if (u.type === 'human' && (kind === 'bullet' || kind === 'blade') && /^(chest|abdomen)$/.test(String(u.part))) Anatomy.organHit(u.human, u.part, hit.point, kind, dir); if (u.type === 'human' && kind === 'bullet') Anatomy.shotReact(u.human, u.part, hit, dir); return r; };
     // healing undoes it all; status text says what happened
-    const heal = Human.prototype.heal; Human.prototype.heal = function () { this.heartT = 0; this.lungT = 0; this.spineHit = false; this.organNote = null; this._spillDone = false; this._spilt = null; if (this.slain === 'Deceased - shot through the heart') this.slain = null; return heal.apply(this, arguments); };
+    const heal = Human.prototype.heal; Human.prototype.heal = function () { this.heartT = 0; this.lungT = 0; this.neckT = 0; this.liverT = 0; this.spineHit = false; if (this._shotSlain) { this.slain = null; this._shotSlain = false; } this.organNote = null; this._spillDone = false; this._spilt = null; if (this.slain === 'Deceased - shot through the heart') this.slain = null; return heal.apply(this, arguments); };
     const st = Human.prototype.statusText; Human.prototype.statusText = function () { const s = st.call(this); return this.organNote && !this.slain && (this.state !== 'active' || this.organNote.startsWith('Lung')) ? this.organNote : s; };
     // new people while X-ray is on
     const sv = Human.prototype.syncVisual; Human.prototype.syncVisual = function (a) { if (Anatomy.queue.length && Anatomy._qT !== G.realTime) { Anatomy._qT = G.realTime; while (Anatomy.queue.length) { const q = Anatomy.queue.shift(); if (q.removed || q.anat) continue; Anatomy.build(q); break; } } if (Anatomy.xray && !this.anat && !this.isDummy && !Anatomy.queue.includes(this)) Anatomy.show(this, true); return sv.call(this, a); };
