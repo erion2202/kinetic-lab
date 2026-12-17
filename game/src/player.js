@@ -83,6 +83,9 @@ class Player {
   physicsStep(h) {
     if (Cars.me) { this.grounded = true; this.fallV = 0; return; } // sitting in a car (car.js)
     const b = this.body, inp = G.input;
+    // slow motion slows the world, not you: everything about your own movement runs k times faster in world time, and you weigh k times less so you do not bulldoze it
+    const k = G.timeScale > 0 && G.timeScale < 0.999 ? 1 / G.timeScale : 1, k2 = k * k;
+    if (this._k !== k) { this._k = k; b.mass = 80 / k; b.updateMassProperties(); }
     const sprint = inp.keys.ShiftLeft || inp.keys.ShiftRight;
     const fwd = (inp.keys.KeyW ? 1 : 0) - (inp.keys.KeyS ? 1 : 0);
     const str = (inp.keys.KeyD ? 1 : 0) - (inp.keys.KeyA ? 1 : 0);
@@ -94,7 +97,7 @@ class Player {
     const wl = Math.hypot(wx, wz); if (wl > 1) { wx /= wl; wz /= wl; }
 
     if (this.noclip) {
-      const sp = sprint ? 24 : 9;
+      const sp = (sprint ? 24 : 9) * k;
       const cp = Math.cos(this.pitch), spch = Math.sin(this.pitch);
       let vx = 0, vy = 0, vz = 0;
       if (active) {
@@ -107,11 +110,12 @@ class Player {
       return;
     }
     if (!G.gravityOn) b.force.y -= b.mass * 9.81; // magnetic boots in zero-g
+    else if (k > 1) b.force.y -= b.mass * 9.81 * (k2 - 1); // you fall at your own (normal) speed
 
     // detect external upward kicks (launch pad, trampoline, explosions)
-    if (b.velocity.y > this.lastSetVy + 2.5) this.noSpring = 0.35;
-    this.noSpring = Math.max(0, this.noSpring - h);
-    this.jumpT = Math.max(0, this.jumpT - h);
+    if (b.velocity.y > this.lastSetVy + 2.5 * k) this.noSpring = 0.35;
+    this.noSpring = Math.max(0, this.noSpring - h * k);
+    this.jumpT = Math.max(0, this.jumpT - h * k);
 
     // ground probe: five rays
     const p = b.position;
@@ -124,27 +128,27 @@ class Player {
     }
     const ride = STAND_H;
     const wasGrounded = this.grounded;
-    this.grounded = hitAny && this.noSpring <= 0 && this.jumpT <= 0 && p.y - gy < ride + 0.18 && b.velocity.y < 4;
+    this.grounded = hitAny && this.noSpring <= 0 && this.jumpT <= 0 && p.y - gy < ride + 0.18 && b.velocity.y < 4 * k;
     if (this.grounded && !wasGrounded && this.fallV < -4) { this.landKick = Math.min(0.12, -this.fallV * 0.01); SFX.footstep(toT(p), true); }
-    this.fallV = b.velocity.y;
+    this.fallV = b.velocity.y / k;
 
     // horizontal movement
-    const speed = sprint ? 6.4 : (this.crouch > 0.5 ? 1.9 : 3.6);
+    const speed = (sprint ? 6.4 : (this.crouch > 0.5 ? 1.9 : 3.6)) * k;
     const tx = wx * speed, tz = wz * speed;
     let vx = b.velocity.x, vz = b.velocity.z;
     if (this.grounded) {
       let gvx = 0, gvz = 0;
       if (this.groundBody && this.groundBody.type === CANNON.Body.KINEMATIC) { gvx = this.groundBody.velocity.x; gvz = this.groundBody.velocity.z; }
       const dx = tx + gvx - vx, dz = tz + gvz - vz, dl = Math.hypot(dx, dz);
-      const acc = (wl > 0.01 ? 55 : 40) * h;
+      const acc = (wl > 0.01 ? 55 : 40) * h * k2;
       if (dl > acc) { vx += dx / dl * acc; vz += dz / dl * acc; } else { vx += dx; vz += dz; }
       // spring to ride height
       const target = gy + ride;
-      b.velocity.y = clamp((target - p.y) * 14, -6, 6);
-      if (active && inp.keys.Space && this.crouch < 0.5) { b.velocity.y = 5.0; this.jumpT = 0.25; this.grounded = false; }
+      b.velocity.y = clamp((target - p.y) * 14 * k, -6 * k, 6 * k);
+      if (active && inp.keys.Space && this.crouch < 0.5) { b.velocity.y = 5.0 * k; this.jumpT = 0.25; this.grounded = false; }
     } else {
       // air control: only accelerate towards wish direction
-      const ac = 9 * h;
+      const ac = 9 * h * k2;
       if (wl > 0.01) {
         const cur = vx * wx + vz * wz;
         const add = clamp(speed - cur, 0, ac);
@@ -180,7 +184,8 @@ class Player {
     this.recoilV += (-this.recoilP * 160 - this.recoilV * 18) * rdt;
     this.recoilP += this.recoilV * rdt;
     // tools
-    for (const t of this.tools) if (t === this.tool) t.update(dt); else t.cool -= dt;
+    const tdt = dt > 0 ? rdt : 0; // your tools work at normal speed in slow motion too
+    for (const t of this.tools) if (t === this.tool) t.update(tdt); else t.cool -= tdt;
     this.switchT = Math.max(0, this.switchT - rdt);
   }
 

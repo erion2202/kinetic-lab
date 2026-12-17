@@ -212,8 +212,8 @@ const Grabber = {
   physicsStep(h) {
     const A = this.active; if (!A) return;
     if (A.body.removed || A.body.type !== CANNON.Body.DYNAMIC) { this.release(false); return; }
-    const cam = G.camera, b = A.body; A.dist += (A.want - A.dist) * Math.min(1, 12 * h);
-    const target = G.player.eyePos().addScaledVector(cam.getWorldDirection(new V3()), A.dist), p = A.handle.position, k = 26, vx = (target.x - p.x) * k, vy = (target.y - p.y) * k, vz = (target.z - p.z) * k, v = Math.hypot(vx, vy, vz), c = v > 20 ? 20 / v : 1;
+    const cam = G.camera, b = A.body, sk = G.timeScale > 0 && G.timeScale < 0.999 && G.player === Fight.me() ? 1 / G.timeScale : 1; A.sk = sk; A.dist += (A.want - A.dist) * Math.min(1, 12 * h * sk); // sk: in slow motion your hand keeps real-time speed
+    const target = G.player.eyePos().addScaledVector(cam.getWorldDirection(new V3()), A.dist), p = A.handle.position, k = 26 * sk, vx = (target.x - p.x) * k, vy = (target.y - p.y) * k, vz = (target.z - p.z) * k, v = Math.hypot(vx, vy, vz), c = v > 20 * sk ? 20 * sk / v : 1;
     A.handle.velocity.set(vx * c, vy * c, vz * c);
     const tv = A.tv || (A.tv = new V3()), sm = Math.min(1, 14 * h); tv.x += (vx * c - tv.x) * sm; tv.y += (vy * c - tv.y) * sm; tv.z += (vz * c - tv.z) * sm; // how fast your swing is moving it, for a flick throw
     // keep its direction
@@ -227,10 +227,10 @@ const Grabber = {
     const A = this.active; if (!A) return;
     Phys.removeConstraint(A.c); Phys.world.removeBody(A.handle);
     A.body.linearDamping = A.damp[0]; A.body.angularDamping = A.damp[1];
-    const fs = throwIt === 'flick' && A.tv ? A.tv.length() : 0;
+    const raw = throwIt === 'flick' && A.tv ? A.tv.length() : 0, fs = raw / (A.sk || 1); // swing speed in real time
     if (throwIt === 'flick') throwIt = false;
     if (fs > 3.5 && !A.body.removed) {
-      const k = Math.min(fs * 1.3, A.human ? 17 : 24) / fs, v = A.tv;
+      const k = Math.min(fs * 1.3, A.human ? 17 : 24) / raw, v = A.tv;
       const fling = (o) => { if (o.type !== CANNON.Body.DYNAMIC) return; o.velocity.x = v.x * k; o.velocity.y = v.y * k + 1.2; o.velocity.z = v.z * k; };
       if (A.human) { for (const p of A.human.partList) fling(p.body); A.human.fall(); A.human.saidT = -99; Talk.say(A.human, 'thrown', { p: 4 }); } else fling(A.body);
       SFX.whoosh(G.player.eyePos(), 0.25, 0.4 + Math.min(0.4, fs / 40));
