@@ -584,7 +584,6 @@ class Human {
         if (T < 0.4) { const k = smoothstep(0, 0.3, T); pj(o, 'shoulderR', -0.3 * k, 0, -1.5 * k); pj(o, 'elbowR', -1.1 * k); pj(o, 'spine2', 0, -0.36 * k); pj(o, 'spine1', 0, -0.12 * k); } // hand up beside the head
         else if (T < 0.6) { const k = smoothstep(0.4, 0.52, T); pj(o, 'shoulderR', lerp(-0.3, -1.45, k), lerp(0, 0.45, k), lerp(-1.5, 0.25, k)); pj(o, 'elbowR', lerp(-1.1, -0.1, k)); pj(o, 'spine2', 0, lerp(-0.36, 0.45, k)); pj(o, 'spine1', 0.05, lerp(-0.12, 0.16, k)); } // flat sweep across at face height
         else { const k = smoothstep(0.6, 1, T); pj(o, 'shoulderR', lerp(-1.45, 0.03, k), lerp(0.45, 0, k), lerp(0.25, -0.07, k)); pj(o, 'elbowR', lerp(-0.1, -0.16, k)); pj(o, 'spine2', 0, lerp(0.45, 0, k)); }
-        pj(o, 'shoulderL', -0.35, 0, 0.25); pj(o, 'elbowL', -1.2); // the other hand up as a guard
         break;
       }
       case 'kick': {

@@ -9,7 +9,7 @@
 // it works for people of different height.
 // ---------------------------------------------------------------------------
 const ADMIN_CODE = '9009', KISS_TIME = 9;
-const _am1 = new V3(), _am2 = new V3(), _amq = new Q4();
+const _am1 = new V3(), _am2 = new V3(), _amq = new Q4(), _sl1 = new V3(), _sl2 = new V3(), _sl3 = new V3(), _sl4 = new V3(), _sl5 = new V3();
 
 const Admin = {
   on: false, typed: '', typedAt: 0, tool0: 0, picking: false, picks: [], pairs: [], ghosts: [], rings: [], hearts: [],
@@ -68,7 +68,7 @@ const Admin = {
 
   // ------------------------------------------------------------ the couple
   pair(a, b, kind) {
-    const P = { kind: kind || 'kiss', a, b, stage: 'walk', t: 0, k: 0, D: kind === 'slap' ? 0.8 : 0.62, v: 0, lat: 0, kiss: 0, best: Infinity, stuck: 0, heart: 0.4, ph: rand(0, 6) };
+    const P = { kind: kind || 'kiss', a, b, stage: 'walk', t: 0, k: 0, D: kind === 'slap' ? 0.63 : 0.62, v: 0, lat: 0, kiss: 0, best: Infinity, stuck: 0, heart: 0.4, ph: rand(0, 6) };
     for (const [h, o] of [[a, b], [b, a]]) { h.mate = o; h.pairing = P; h.mateMode = h.mode; h.mode = 'stay'; h.action = null; h.wander = null; h.turningTo = undefined; }
     this.pairs.push(P); toast(kind === 'slap' ? 'SLAP BATTLE: ' + a.name + ' vs ' + b.name : a.name + ' and ' + b.name); return P;
   },
@@ -96,7 +96,8 @@ const Admin = {
 
   // arms, neck and back on top of the standing pose
   pose(h, o) {
-    const P = h.pairing; if (P.kind === 'slap') return; const k = smoothstep(0, 1, P.k); if (k <= 0) return;
+    const P = h.pairing; if (P.kind === 'slap') { if (P.stage === 'fight' && !(h.action && h.action.name === 'slap')) { pj(o, 'shoulderL', 0.5, 0, 0.14); pj(o, 'shoulderR', 0.5, 0, -0.14); pj(o, 'elbowL', -1.15); pj(o, 'elbowR', -1.15); pj(o, 'wristL', 0, 0, 0); pj(o, 'wristR', 0, 0, 0); } return; } // waiting for it: hands behind the back, chin up
+    const k = smoothstep(0, 1, P.k); if (k <= 0) return;
     const up = h === P.a ? P.v : -P.v, tall = P.tall === h, T = G.time + P.ph, sway = P.kiss > 0 ? 1 : 0, add = (n, x, y, z) => { const e = o[JI[n]]; e[0] = lerp(e[0], x, k); e[1] = lerp(e[1], y, k); e[2] = lerp(e[2], z, k); };
     // heads tilt to opposite sides, the shorter one looks up
     add('neck', 0.02 - h.lean * 0.35 + (up > 0 ? up * 0.25 : up * 0.75) + sway * 0.035 * Math.sin(T * 1.7 + (tall ? 0 : 1.3)), sway * 0.05 * Math.sin(T * 1.1), 0.34 + sway * 0.06 * Math.sin(T * 0.9));
@@ -160,13 +161,31 @@ const Admin = {
     P.k = Math.min(1, P.k + dt);
     const atk = P.turn, vic = atk === a ? b : a, A = atk.action;
     if (P.swing) {
-      if (A && A.name === 'slap') { if (!P.swing.hit && A.t > A.dur * 0.46) { P.swing.hit = true; if (d < 1.25) this.slapHit(vic, atk); else SFX.whoosh(atk.center(), 0.3, 0.5); } }
-      else { P.swing = null; P.turn = vic; P.next = rand(0.9, 1.7); }
+      if (A && A.name === 'slap') this.guide(P, atk, vic, A);
+      else { if (!P.swing.hit) SFX.whoosh(atk.center(), 0.3, 0.5); P.swing = null; P.turn = vic; P.next = rand(1.0, 1.8); }
     } else if ((P.next -= dt) <= 0 && !atk.action && !atk.stumble && !vic.stumble && Math.abs(d - P.D) < 0.3) { if (atk.doAction('slap')) { P.swing = { hit: false }; P.round++; } }
   },
-  slapHit(v, a) {
-    v.slapN = (v.slapN || 0) + 1; a.slapsGiven = (a.slapsGiven || 0) + 1;
-    const hd = a.heading, push = new V3(Math.cos(hd), 0, -Math.sin(hd)), fv = new V3(Math.sin(v.heading), 0, Math.cos(v.heading)), s = rand(2.6, 3.6) * (1 + Math.min(0.6, v.slapN * 0.04));
+  // the slapping hand is steered along a real swing: out beside the head, then a flat arc through the other one's cheek. It counts only when it gets there.
+  guide(P, atk, vic, A) {
+    const hand = atk.parts.handR && atk.parts.handR.body; if (!hand) return;
+    const T = A.t / A.dur, H = atk.parts.head.body.position, ap = atk.pelvis.position, vp = vic.pelvis.position;
+    const f = _sl1.set(vp.x - ap.x, 0, vp.z - ap.z).normalize(), l = _sl2.set(f.z, 0, -f.x), ck = this.cheek(vic, _sl3), hp = hand.position;
+    let tgt = null, gain = 10, cap = 6;
+    if (T < 0.4) tgt = _sl4.set(H.x, H.y - 0.06, H.z).addScaledVector(l, -0.5).addScaledVector(f, -0.12); // wind up: hand out beside the head
+    else if (T < 0.64 && !P.swing.hit) { const k = smoothstep(0.4, 0.58, T), W = _sl5.set(H.x, H.y - 0.06, H.z).addScaledVector(l, -0.5).addScaledVector(f, -0.12);
+      if (k < 0.7) for (const n of ['chest', 'abdomen']) { const o = atk.parts[n] && atk.parts[n].body; if (o) { o.velocity.x += f.x * 0.09; o.velocity.z += f.z * 0.09; } } // leans into it
+      tgt = _sl4.copy(W).lerp(_am2.copy(ck).addScaledVector(l, 0.22), k).addScaledVector(f, Math.sin(k * PI) * 0.1); gain = 24; cap = 12; } // the swing
+    if (tgt) { const v = hand.velocity, vx = clamp((tgt.x - hp.x) * gain, -cap, cap), vy = clamp((tgt.y - hp.y) * gain, -cap, cap), vz = clamp((tgt.z - hp.z) * gain, -cap, cap); v.x += (vx - v.x) * 0.6; v.y += (vy - v.y) * 0.6; v.z += (vz - v.z) * 0.6; }
+    if (!P.swing.hit && T > 0.38 && Math.hypot(hp.x - ck.x, hp.y - ck.y, hp.z - ck.z) < 0.19) { P.swing.hit = true; const sp = Math.hypot(hand.velocity.x, hand.velocity.y, hand.velocity.z); this.slapHit(vic, atk, l, clamp(sp / 8, 0.6, 1.3)); hand.velocity.x *= 0.35; hand.velocity.y *= 0.35; hand.velocity.z *= 0.35; } // hand meets the face
+  },
+  // the slapped cheek (left side of the face) in the world, from the head's position and turn
+  cheek(v, out) {
+    if (!v._cheek) { const c = v.def.parts.head.pos, my = v.def.neckY + 0.04 * v.P.s, r = Wounds.meshRay(v, 'head', new V3(c.x + 0.3, my + 0.035, c.z + 0.12), new V3(-1, 0, -0.32).normalize()).in; v._cheek = r ? r.p.clone() : new V3(c.x + 0.06, my + 0.035, c.z + 0.07); }
+    const b = v.parts.head.body; return out.copy(v._cheek).sub(v.def.parts.head.pos).applyQuaternion(_amq.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w)).add(_am1.set(b.position.x, b.position.y, b.position.z));
+  },
+  slapHit(v, a, dirL, power) {
+    v.slapN = (v.slapN || 0) + 1; a.slapsGiven = (a.slapsGiven || 0) + 1; power = power || 1;
+    const hd = a.heading, push = dirL ? dirL.clone() : new V3(Math.cos(hd), 0, -Math.sin(hd)), fv = new V3(Math.sin(v.heading), 0, Math.cos(v.heading)), s = rand(2.6, 3.6) * (1 + Math.min(0.6, v.slapN * 0.04)) * power;
     const hb = v.parts.head.body, w = new V3().crossVectors(fv, push).normalize().multiplyScalar(rand(5, 8));
     hb.velocity.x += push.x * s; hb.velocity.y += 0.4; hb.velocity.z += push.z * s; hb.angularVelocity.x += w.x; hb.angularVelocity.y += w.y; hb.angularVelocity.z += w.z;
     const nb = v.parts.neck && v.parts.neck.body; if (nb) { nb.velocity.x += push.x * s * 0.3; nb.velocity.z += push.z * s * 0.3; }
@@ -175,6 +194,8 @@ const Admin = {
     if (v.slapN > 5 && Blood.enabled && Math.random() < 0.4) Blood.spray(hp.clone().addScaledVector(fv, 0.08).add(_am1.set(0, -0.05, 0)), push, push, 2, 0.25, false); // a split lip
     this.swell(v);
     if (v.slapN >= 6 && Math.random() < 0.11 * (v.slapN - 5)) { v.knockOut(); for (const t of v.partList) { t.body.velocity.x += push.x * 1.2; t.body.velocity.z += push.z * 1.2; } return; } // the slap that ends it
+    for (const n of ['chest', 'abdomen']) { const o = v.parts[n] && v.parts[n].body; if (o) { o.velocity.x += push.x * 0.45 * power; o.velocity.z += push.z * 0.45 * power; } } // the whole body rocks with it
+    toast(a.name + ' SLAPS ' + v.name + '!   ' + v.name + ': ' + v.slapN + (v.slapN === 1 ? ' slap' : ' slaps'));
     if (v.state === 'active' && v.consciousness > 0 && !v.action) v.doAction('flinch');
   },
   slapSound(p, k) {
