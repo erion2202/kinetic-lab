@@ -230,12 +230,14 @@ const Grass3D = {
   drawMask(cx, cz) {
     const r = Game.renderer, sc = G.scene, swap = [], skip = new Set(); let n = 0;
     for (const p of G.props) if (p.mesh) skip.add(p.mesh); for (const h of G.humans) if (h.vis) skip.add(h.vis.root);
-    const walk = o => { if (!o.visible || skip.has(o) || o.userData.grass3d) return; if (o.isMesh && !o.isSkinnedMesh && !o.isInstancedMesh && o.geometry) { const ms = Array.isArray(o.material) ? o.material : [o.material], tr = ms.every(m => m.transparent || m.depthWrite === false || m.side === THREE.BackSide); if (!tr) { const gr = ms.some(m => m.userData && m.userData.grass); if (gr) n++; swap.push([o, o.material]); o.material = gr ? this.mGrass : this.mOther; } } for (const c of o.children) walk(c); };
-    walk(sc);
+    // only solid, still surfaces go into the picture: fire, smoke, sparks, flashes, rings, decals, sprites and lines are hidden while it is drawn
+    // (bright explosion particles used to count as grass, so after a big blast grass grew on roads, roofs and in the air)
+    const hide = [], walk = o => { if (!o.visible || o.userData.grass3d) return; if (skip.has(o)) { hide.push(o); return; } if (o.isPoints || o.isLine || o.isSprite || o.isSkinnedMesh || o.isInstancedMesh) { hide.push(o); return; } if (o.isMesh && o.geometry) { const ms = Array.isArray(o.material) ? o.material : [o.material], tr = ms.every(m => m.transparent || m.depthWrite === false || m.side === THREE.BackSide || m.blending === THREE.AdditiveBlending); if (tr) { hide.push(o); return; } const gr = ms.some(m => m.userData && m.userData.grass); if (gr) n++; swap.push([o, o.material]); o.material = gr ? this.mGrass : this.mOther; } for (const c of o.children) walk(c); };
+    walk(sc); for (const o of hide) o.visible = false;
     const bg = sc.background, fog = sc.fog, au = r.shadowMap.autoUpdate; sc.background = null; sc.fog = null; r.shadowMap.autoUpdate = false;
     this.maskCam.position.set(cx, 300, cz); this.maskCam.lookAt(cx, 0, cz); this.maskCam.updateMatrixWorld();
     r.setRenderTarget(this.mask); r.setClearColor(0x000000, 1); r.clear(); r.render(sc, this.maskCam); r.setRenderTarget(null);
-    for (const [o, m] of swap) o.material = m; sc.background = bg; sc.fog = fog; r.shadowMap.autoUpdate = au;
+    for (const [o, m] of swap) o.material = m; for (const o of hide) o.visible = true; sc.background = bg; sc.fog = fog; r.shadowMap.autoUpdate = au;
     this.maskC.set(cx, 0, cz); this.has = n > 0; for (const L of this.layers) L.u.uMaskC.value.set(cx, cz);
   },
   frame(rdt) {
