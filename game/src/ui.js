@@ -54,7 +54,7 @@ const SETTINGS_SCHEMA = [
 const KEY_HELP = [
   ['Movement', [['Move', 'W A S D'], ['Look', 'Mouse'], ['Jump', 'Space'], ['Sprint', 'Shift'], ['Crouch', 'C'], ['Noclip fly', 'V']]],
   ['Cars', [['Get in / get out', 'F'], ['Drive', 'W A S D'], ['Handbrake', 'Space'], ['Horn', 'LMB'], ['Look around', 'Mouse']]],
-  ['Interaction', [['Use tool / press button', 'LMB'], ['Grab object or subject', 'RMB (hold)'], ['Throw grabbed', 'LMB while grabbing'], ['Grab distance', 'Wheel while grabbing'], ['Tool alt action', 'E'], ['Turn what you hold', 'R + mouse'], ['Roll what you hold', 'R + wheel'], ['Freeze / unfreeze a body part or object', 'P'], ['Freeze / unfreeze the whole person', 'Shift + P'], ['Subject actions menu', 'F'], ['Spawn menu', 'Q']]],
+  ['Interaction', [['Use tool / press button', 'LMB'], ['Grab object or subject', 'RMB (hold)'], ['Throw grabbed', 'LMB while grabbing, or swing the mouse and let go of RMB'], ['Grab distance', 'Wheel while grabbing'], ['Tool alt action', 'E'], ['Turn what you hold', 'R + mouse'], ['Roll what you hold', 'R + wheel'], ['Freeze / unfreeze a body part or object', 'P'], ['Freeze / unfreeze the whole person', 'Shift + P'], ['Subject actions menu', 'F'], ['Spawn menu', 'Q']]],
   ['Tools (press the key again for the next weapon on it)', [['Manipulator', '1'], ['Pistol, revolver', '2'], ['Assault rifle, submachine gun, minigun', '3'], ['Shotgun, sniper rifle, crossbow', '4'], ['Photon blade', '5'], ['Boxing gloves, baseball bat, sledgehammer', '6'], ['Grenade', '7'], ['Remote charges, rocket launcher', '8'], ['Tether', '9'], ['Toolgun', '0'], ['Katana, longsword, battle axe', 'B'], ['Guns: aim down the sights / scope', 'E'], ['Melee: full-power swing', 'LMB (hold)'], ['Melee: overhead strike', 'E'], ['Next / previous tool', 'Wheel']]],
   ['Simulation', [['Worlds', 'M'], ['Undo last spawn', 'Z'], ['Revive & heal all subjects', 'R'], ['Spawn subject', 'N'], ['Slow motion', 'T'], ['Toggle gravity', 'G'], ['Freeze time', 'X'], ['Clear props', 'Delete'], ['Clear everything', 'K'], ['Toggle help', 'H'], ['Pause menu', 'Esc']]],
 ];
@@ -431,7 +431,7 @@ const UI = {
         if (t.primaryDown) t.primaryDown();
       } else if (t.primaryUp) t.primaryUp();
     } else if (e.button === 2) {
-      if (down) Grabber.start(); else Grabber.release(false);
+      if (down) Grabber.start(); else Grabber.release('flick');
     }
   },
   onWheel(e) {

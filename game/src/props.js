@@ -158,6 +158,25 @@ const PROP_DEFS = {
       g.add(body, cap, cap2);
       return { shapes: [{ shape: new CANNON.Cylinder(0.22, 0.22, 1.1, 14) }], mesh: g };
     } },
+  // a fat old aerial bomb: goes off when it hits something hard (dropped, slammed into the floor or a wall, thrown), with a gigantic blast
+  bigBomb: { name: 'Impact Bomb', cat: 'Explosives', desc: 'Drop it or slam it: gigantic blast', mass: 22, hh: 0.16, sound: 'metal', explosive: 7, impact: 4.2, mega: true, damping: 0.04,
+    make() {
+      const M = PROP_DEFS.bigBomb._m || (PROP_DEFS.bigBomb._m = {
+        shell: new THREE.MeshStandardMaterial({ color: 0x4a5236, roughness: 0.55, metalness: 0.45 }),
+        band: new THREE.MeshStandardMaterial({ color: 0xd8b21c, roughness: 0.5, metalness: 0.3 }),
+        steel: new THREE.MeshStandardMaterial({ color: 0x6b7075, roughness: 0.35, metalness: 0.85 }),
+      });
+      const g = new THREE.Group(), body = new THREE.Group(); g.add(body); body.rotation.z = -Math.PI / 2; // built standing up, lies along x
+      const prof = [[0, -0.46], [0.05, -0.45], [0.1, -0.41], [0.135, -0.33], [0.155, -0.2], [0.16, -0.05], [0.16, 0.12], [0.15, 0.22], [0.12, 0.3], [0.085, 0.36], [0.07, 0.38]].map(a => new THREE.Vector2(a[0], a[1]));
+      body.add(new THREE.Mesh(new THREE.LatheGeometry(prof, 32), M.shell));
+      for (const y of [-0.27, 0.05]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.162, 0.162, 0.035, 32, 1, true), M.band); b.position.y = y; body.add(b); }
+      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.05, 0.16, 16), M.steel); tail.position.y = 0.45; body.add(tail);
+      for (let i = 0; i < 4; i++) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.2, 0.13), M.shell); f.position.y = 0.44; const piv = new THREE.Group(); piv.rotation.y = i * Math.PI / 2 + Math.PI / 4; f.position.z = 0.1; piv.add(f); body.add(piv); }
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.008, 6, 32), M.steel); ring.rotation.x = Math.PI / 2; ring.position.y = 0.52; body.add(ring);
+      const nose = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.03, 0.05, 12), M.steel); nose.position.y = -0.47; body.add(nose);
+      const led = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), MAT.ledRed); led.position.set(0, 0.12, 0.155); body.add(led); g.userData.led = led;
+      return { shapes: [-0.3, -0.1, 0.1].map(x => ({ shape: new CANNON.Sphere(0.155), offset: new CV3(x, 0, 0) })).concat([{ shape: new CANNON.Sphere(0.09), offset: new CV3(0.33, 0, 0) }, { shape: new CANNON.Sphere(0.15), offset: new CV3(0.46, 0, 0) }]), mesh: g };
+    } },
   grenade: { name: 'Live Grenade', cat: 'Explosives', desc: '3 s fuse', mass: 0.45, hh: 0.05, sound: 'metal', explosive: 0.9, fuse: 3.0, hidden: false, damping: 0.1,
     make() {
       const g = new THREE.Group();
@@ -182,7 +201,7 @@ class Prop {
     Phys.add(b, true);
     this.explosive = def.explosive || 0;
     this.fuse = opts.fuse !== undefined ? opts.fuse : def.fuse;
-    this.armT = def.mine ? 1.5 : 0;
+    this.armT = def.mine ? 1.5 : 0; this.bornT = G.time;
     this.lastSound = 0; this.dmg = 0;
     this.alive = true;
     b.addEventListener('collide', (e) => this.onCollide(e));
@@ -194,7 +213,7 @@ class Prop {
   onCollide(e) {
     const v = Math.abs(e.contact.getImpactVelocityAlongNormal());
     if (v > 1.2 && G.time - this.lastSound > 0.07) { this.lastSound = G.time; SFX.impact(toT(this.body.position), clamp(v / 10, 0.05, 1) * Math.min(1, 0.3 + this.def.mass / 20), this.def.sound); }
-    if (this.explosive && !this.def.mine && !this.fuse && v > 12) this.detonate(0.05);
+    if (this.explosive && !this.def.mine && !this.fuse && v > (this.def.impact || 12) && G.time - this.bornT > 0.6 && !(this.def.impact && e.body.ud && e.body.ud.type === 'player')) this.detonate(0.02); // walking into the impact bomb does not set it off
     this.impactBreak(v);
     if (this.def.mine && this.armT <= 0 && !this.armedToExplode) {
       const o = e.body.ud || {};
@@ -222,7 +241,7 @@ class Prop {
       if (this.boomT <= 0) {
         const p = toT(this.body.position);
         this.remove();
-        explode(p, this.explosive, 7);
+        if (this.def.mega) megaExplode(p); else explode(p, this.explosive, 7);
       }
     }
   }

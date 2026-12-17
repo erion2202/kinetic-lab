@@ -215,17 +215,26 @@ const Grabber = {
     const cam = G.camera, b = A.body; A.dist += (A.want - A.dist) * Math.min(1, 12 * h);
     const target = G.player.eyePos().addScaledVector(cam.getWorldDirection(new V3()), A.dist), p = A.handle.position, k = 26, vx = (target.x - p.x) * k, vy = (target.y - p.y) * k, vz = (target.z - p.z) * k, v = Math.hypot(vx, vy, vz), c = v > 20 ? 20 / v : 1;
     A.handle.velocity.set(vx * c, vy * c, vz * c);
+    const tv = A.tv || (A.tv = new V3()), sm = Math.min(1, 14 * h); tv.x += (vx * c - tv.x) * sm; tv.y += (vy * c - tv.y) * sm; tv.z += (vz * c - tv.z) * sm; // how fast your swing is moving it, for a flick throw
     // keep its direction
     const q = new Q4().setFromAxisAngle(new V3(0, 1, 0), G.player.yaw); q.multiply(_grq.copy(A.turn)).multiply(A.rel); _grc.set(q.x, q.y, q.z, q.w); quatError(_grc, b.quaternion, _gre);
     const s = A.human ? 11 : 12, g = A.human ? 0.3 : clamp(12 / Math.sqrt(b.mass), 0.04, 0.3), w = b.angularVelocity, lim = 14, ex = clamp(_gre.x * s, -lim, lim), ey = clamp(_gre.y * s, -lim, lim), ez = clamp(_gre.z * s, -lim, lim); w.x += (ex - w.x) * g; w.y += (ey - w.y) * g; w.z += (ez - w.z) * g;
     // a person hangs quietly: most of the weight is carried, and the rest of the body follows without swinging
     if (A.human) { const H = A.human, hv = A.handle.velocity, f = Math.min(1, 2.6 * h); for (const t of H.partList) { const o = t.body; if (o === b || o.type !== CANNON.Body.DYNAMIC || Slice.isLost(H, t.name)) continue; if (G.gravityOn) o.force.y += o.mass * 9.81 * 0.72; o.velocity.x += (hv.x - o.velocity.x) * f; o.velocity.y += (hv.y - o.velocity.y) * f * 0.5; o.velocity.z += (hv.z - o.velocity.z) * f; const r = o.angularVelocity, m = 1 - Math.min(1, 2.2 * h); r.x *= m; r.y *= m; r.z *= m; } }
   },
+  // throwIt: true = a hard throw where you look; 'flick' = letting go of the button: a fast mouse swing throws it that way, holding still just drops it
   release(throwIt) {
     const A = this.active; if (!A) return;
     Phys.removeConstraint(A.c); Phys.world.removeBody(A.handle);
     A.body.linearDamping = A.damp[0]; A.body.angularDamping = A.damp[1];
-    if (throwIt && !A.body.removed) {
+    const fs = throwIt === 'flick' && A.tv ? A.tv.length() : 0;
+    if (throwIt === 'flick') throwIt = false;
+    if (fs > 3.5 && !A.body.removed) {
+      const k = Math.min(fs * 1.3, A.human ? 17 : 24) / fs, v = A.tv;
+      const fling = (o) => { if (o.type !== CANNON.Body.DYNAMIC) return; o.velocity.x = v.x * k; o.velocity.y = v.y * k + 1.2; o.velocity.z = v.z * k; };
+      if (A.human) { for (const p of A.human.partList) fling(p.body); A.human.fall(); A.human.saidT = -99; Talk.say(A.human, 'thrown', { p: 4 }); } else fling(A.body);
+      SFX.whoosh(G.player.eyePos(), 0.25, 0.4 + Math.min(0.4, fs / 40));
+    } else if (throwIt && !A.body.removed) {
       const d = G.camera.getWorldDirection(new V3());
       if (A.human) {
         for (const p of A.human.partList) { p.body.velocity.x += d.x * 13; p.body.velocity.y += d.y * 13 + 2; p.body.velocity.z += d.z * 13; }

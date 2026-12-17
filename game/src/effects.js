@@ -235,8 +235,8 @@ const FX = {
 // ---------------------------------------------------------------------------
 function explode(pos, power, radius, opts) {
   power = power || 1; radius = radius || 7;
-  FX.explosionVisual(pos, power);
-  SFX.explosion(pos, power); Crowd.scare(pos, 45); Talk.boom(pos);
+  FX.explosionVisual(pos, opts && opts.mega ? 2.2 : power);
+  SFX.explosion(pos, Math.min(power, 3)); Crowd.scare(pos, 45); Talk.boom(pos);
   const floorHit = Phys.raycast(pos.clone().add(new V3(0, 0.2, 0)), pos.clone().add(new V3(0, -1.5, 0)), GROUP.STATIC);
   if (floorHit) FX.decal(floorHit.point, floorHit.normal, 2.6 * power, 'scorch');
 
@@ -255,18 +255,19 @@ function explode(pos, power, radius, opts) {
       const hit = Phys.raycast(pos, toT(b.position), GROUP.STATIC);
       if (hit && hit.distance < d - 0.3) occl = 0.2;
     }
-    const f = Math.pow(1 - d / R, 1.3) * power * occl;
-    if (f <= 0.01) continue;
+    const fd = Math.pow(1 - d / R, 1.3) * power * occl; // full strength, for damage
+    if (fd <= 0.01) continue;
+    const f = Math.min(fd, 2.4); // a gigantic blast still throws things at speeds the physics can follow
     const dir = tmp.clone(); if (d < 1e-3) dir.set(0, 1, 0); dir.normalize(); dir.y += 0.45; dir.normalize();
     const ud = b.ud || {};
     if (ud.type === 'human') {
       if (!humans.has(ud.human)) humans.set(ud.human, { f: 0, dir: new V3() });
-      const e = humans.get(ud.human); e.f = Math.max(e.f, f); e.dir.add(dir.clone().multiplyScalar(f));
+      const e = humans.get(ud.human); e.f = Math.max(e.f, fd); e.dir.add(dir.clone().multiplyScalar(f));
       const dv = 15 * f;
       b.velocity.x += dir.x * dv + rand(-1, 1) * f; b.velocity.y += dir.y * dv + rand(0, 2) * f; b.velocity.z += dir.z * dv + rand(-1, 1) * f;
       b.angularVelocity.x += rand(-6, 6) * f; b.angularVelocity.z += rand(-6, 6) * f;
     } else if (ud.type === 'player') {
-      if (opts && opts.noPlayer) continue; const dv = 12 * f;
+      if (opts && opts.noPlayer) continue; const dv = 12 * Math.min(f, 1.6);
       b.velocity.x += dir.x * dv; b.velocity.y += dir.y * dv * 0.8; b.velocity.z += dir.z * dv;
     } else {
       const dv = 24 * f / (1 + b.mass / 60);
@@ -274,7 +275,7 @@ function explode(pos, power, radius, opts) {
       b.velocity.x += dir.x * dv; b.velocity.y += dir.y * dv; b.velocity.z += dir.z * dv;
       b.angularVelocity.x += rand(-10, 10) * f / (1 + b.mass / 40); b.angularVelocity.y += rand(-10, 10) * f / (1 + b.mass / 40); b.angularVelocity.z += rand(-10, 10) * f / (1 + b.mass / 40);
       if (ud.prop && ud.prop.explosive && !ud.prop.armedToExplode && f > 0.15) ud.prop.detonate(rand(0.08, 0.25));
-      if (ud.prop && ud.prop.onExplosion) ud.prop.onExplosion(f);
+      if (ud.prop && ud.prop.onExplosion) ud.prop.onExplosion(fd);
     }
     affected.add(b);
   }
@@ -289,4 +290,25 @@ function explode(pos, power, radius, opts) {
   }
   // stickers/charges nearby also go off (chain)
   for (const s of G.stickers) if (s.kind === 'charge' && !s.detonating && s.worldPos(new V3()).distanceTo(pos) < R * 0.5) s.detonate(rand(0.1, 0.3));
+}
+
+// The impact bomb: a gigantic blast (about 24 m) with a fireball, a mushroom cloud, a ground dust wave and a shock ring
+function megaExplode(pos) {
+  const p = pos.clone(), up = new V3(0, 1, 0), d = new V3(), A = FX.add, S = FX.smokeP;
+  const g = Phys.raycast(p.clone().add(new V3(0, 0.3, 0)), p.clone().add(new V3(0, -3, 0)), GROUP.STATIC), gy = g ? g.point.y : p.y - 0.15;
+  explode(p, 7, 9, { mega: true });
+  // fireball: big, slow, rising
+  for (let i = 0; i < 300; i++) { FX.randDir(new V3(0, 0.5, 0), 1, d).multiplyScalar(rand(3, 16)); A.emit(p, d, rand(0.8, 2), rand(5, 8), rand(14, 24), [16, 8, 2.4], [1.2, 0.25, 0.04], 1, 2.2, -3, false); }
+  // glowing fire carried up into the cloud
+  for (let i = 0; i < 90; i++) { d.set(rand(-2.5, 2.5), rand(10, 17), rand(-2.5, 2.5)); A.emit(p, d, rand(1.8, 3.2), rand(7, 10), rand(12, 18), [10, 4.5, 1.2], [0.6, 0.12, 0.02], 0.9, 0.5, -0.5, false); }
+  // the stem and the cap of the mushroom cloud
+  for (let i = 0; i < 150; i++) { d.set(rand(-1.4, 1.4), rand(5, 15), rand(-1.4, 1.4)); S.emit(p.clone().add(new V3(rand(-1, 1), 0, rand(-1, 1))), d, rand(8, 12), rand(6, 9), rand(14, 22), [0.2, 0.17, 0.15], [0.38, 0.36, 0.35], rand(0.6, 0.85), 0.36, -0.4, false); }
+  for (let i = 0; i < 190; i++) { const a = rand(0, Math.PI * 2), r = rand(2, 8); d.set(Math.cos(a) * r, rand(14, 19), Math.sin(a) * r); S.emit(p, d, rand(9, 13), rand(10, 14), rand(24, 36), [0.24, 0.19, 0.16], [0.45, 0.43, 0.42], rand(0.6, 0.85), 0.42, -0.25, false); }
+  // dust and smoke rolling out along the ground
+  for (let i = 0; i < 160; i++) { const a = rand(0, Math.PI * 2), r = rand(14, 30); d.set(Math.cos(a) * r, rand(0.5, 2.5), Math.sin(a) * r); S.emit(new V3(p.x, gy + 0.4, p.z), d, rand(3.5, 6.5), rand(5, 7), rand(14, 22), [0.42, 0.36, 0.3], [0.5, 0.47, 0.43], rand(0.5, 0.75), 1.1, -0.15, false); }
+  FX.sparks(p, up, 320, 34);
+  FX.ring(new V3(p.x, gy + 0.08, p.z), up, 48, 0.9, [4, 3, 2]); FX.ring(new V3(p.x, gy + 0.12, p.z), up, 28, 0.55, [6, 4, 2.4]);
+  FX.pointLight(p.clone().add(new V3(0, 3, 0)), 0xffa050, 9000, 2.2, 90);
+  FX.flash = Math.max(FX.flash, G.player ? clamp(1.2 - G.player.eyePos().distanceTo(p) / 80, 0.25, 1) : 1);
+  FX.addShake(1.5); setTimeout(() => SFX.explosion(p, 1.6), 380); // the rolling echo
 }
