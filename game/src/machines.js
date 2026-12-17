@@ -431,14 +431,130 @@ function factoryExtras(W, D, H, grey, rust, M) {
   const y = H - 3.6, wood = KT.std('wood', { color: 0x9a7f63 }), crate = KT.std('wood', { color: 0xb08a5e }), drumR = KT.std('metal', { color: 0x9c2a22, roughness: 0.5, metalness: 0.4 }), drumB = KT.std('metal', { color: 0x2a4f8a, roughness: 0.5, metalness: 0.4 });
   // crane runway along both long walls, with a bridge and a hoist hanging over each wing
   for (const s of [-1, 1]) { sBox(0, y, s * (D / 2 - 2.4), W - 4, 0.7, 0.5, M.yellow, { noPhys: true }); for (let x = -W / 2 + 4; x < W / 2 - 3; x += 8.5) sBox(x, y - 0.55, s * (D / 2 - 2.4), 0.3, 0.4, 0.3, grey, { noPhys: true }); }
-  for (const bx of [-52, 54]) { sBox(bx, y + 0.65, 0, 1.2, 1.1, D - 4.6, M.yellow, { noPhys: true }); sBox(bx, y + 0.65, 0, 1.24, 0.22, D - 4.56, M.hazard, { noPhys: true }); const hz = bx < 0 ? 5 : 2; sBox(bx, y - 0.2, hz, 1.8, 1.2, 1.4, grey, { noPhys: true }); MC.show(kGroup(kCyl(0.04, 0.04, 5, M.steel, bx - 0.3, y - 3.3, hz, 0, 0, 0, 6), kCyl(0.04, 0.04, 5, M.steel, bx + 0.3, y - 3.3, hz, 0, 0, 0, 6), kBox(0.9, 0.5, 0.4, 0.05, M.yellow, bx, y - 5.9, hz), kTorus(0.32, 0.07, rust, bx, y - 6.5, hz, 0, 0, 0, 10, 24))); }
+  for (const bx of [-52, 54, -82, 86]) { sBox(bx, y + 0.65, 0, 1.2, 1.1, D - 4.6, M.yellow, { noPhys: true }); sBox(bx, y + 0.65, 0, 1.24, 0.22, D - 4.56, M.hazard, { noPhys: true }); const hz = bx < 0 ? 5 : 2; sBox(bx, y - 0.2, hz, 1.8, 1.2, 1.4, grey, { noPhys: true }); MC.show(kGroup(kCyl(0.04, 0.04, 5, M.steel, bx - 0.3, y - 3.3, hz, 0, 0, 0, 6), kCyl(0.04, 0.04, 5, M.steel, bx + 0.3, y - 3.3, hz, 0, 0, 0, 6), kBox(0.9, 0.5, 0.4, 0.05, M.yellow, bx, y - 5.9, hz), kTorus(0.32, 0.07, rust, bx, y - 6.5, hz, 0, 0, 0, 10, 24))); }
   // stacks of crates and drums against the walls
   const stack = (x, z, n, rot) => { for (let i = 0; i < n; i++) { const k = hash2(x, z, i), s = 1.0 + k * 0.3, yy = Math.floor(i / 3) * 1.2; sBox(x + (i % 3) * 1.4 * Math.cos(rot), yy + s / 2, z + (i % 3) * 1.4 * Math.sin(rot), s, s, s, crate, { tile: 1, surface: 'wood' }); } };
-  stack(-66, -38, 7, 0); stack(-66, 34, 6, 0); stack(62, 36, 8, Math.PI); stack(40, 37, 5, 0);
-  const drums = []; for (const [x0, z0] of [[-44, 38], [66, -37], [48, 38]]) for (let i = 0; i < 6; i++) { const x = x0 + (i % 3) * 0.7, z = z0 + Math.floor(i / 3) * 0.7; drums.push([x, z, i]); sBox(x, 0.45, z, 0.6, 0.9, 0.6, null, { surface: 'metal' }); }
+  const ex = W / 2 - 4, ez = D / 2 - 2.8; stack(-ex, -ez, 7, 0); stack(-ex, ez - 1, 6, 0); stack(ex - 3, ez - 1, 8, Math.PI); stack(30, ez, 5, 0); stack(-20, -ez, 6, 0);
+  const drums = []; for (const [x0, z0] of [[-60, ez], [ex - 2, -ez], [70, ez], [10, -ez]]) for (let i = 0; i < 6; i++) { const x = x0 + (i % 3) * 0.7, z = z0 + Math.floor(i / 3) * 0.7; drums.push([x, z, i]); sBox(x, 0.45, z, 0.6, 0.9, 0.6, null, { surface: 'metal' }); }
   for (const [x, z, i] of drums) MC.show(kCyl(0.3, 0.3, 0.9, i % 2 ? drumR : drumB, x, 0.45, z, 0, 0, 0, 20));
   // pallets
-  for (const [x, z] of [[-60, -36], [58, 30], [-40, 37]]) { sBox(x, 0.08, z, 1.2, 0.16, 1.0, wood, { tile: 1, surface: 'wood' }); sBox(x, 0.6, z, 1.1, 0.9, 0.9, new THREE.MeshStandardMaterial({ map: TEX.cardboard, color: 0xe0c4a0, roughness: 0.9 }), { tile: 1, surface: 'cardboard' }); }
-  signMesh(signTexture('W', 'WEST WING', 'Wrecker  -  Drop tower', '#ff7a1a'), 7, 1.75, -W / 2 + 0.7, 9, 0, Math.PI / 2);
-  signMesh(signTexture('E', 'EAST WING', 'Steamroller', '#ffcc33'), 7, 1.75, W / 2 - 0.7, 9, 0, -Math.PI / 2);
+  for (const [x, z] of [[-70, -ez], [60, ez - 2], [-30, ez], [40, -ez]]) { sBox(x, 0.08, z, 1.2, 0.16, 1.0, wood, { tile: 1, surface: 'wood' }); sBox(x, 0.6, z, 1.1, 0.9, 0.9, new THREE.MeshStandardMaterial({ map: TEX.cardboard, color: 0xe0c4a0, roughness: 0.9 }), { tile: 1, surface: 'cardboard' }); }
+  signMesh(signTexture('W', 'WEST WING', 'Wrecker - Drop tower - Launcher', '#ff7a1a'), 8, 2, -W / 2 + 0.7, 9, 0, Math.PI / 2);
+  signMesh(signTexture('E', 'EAST WING', 'Steamroller - Boulder ramp - Tumbler', '#ffcc33'), 8, 2, W / 2 - 0.7, 9, 0, -Math.PI / 2);
+}
+
+// ---------------------------------------------------------------- shared bits for the outer ring
+function mcPeople(n, at, f) { const out = []; for (let i = 0; i < n; i++) { if (G.humans.length >= G.settings.maxHumans) { toast('Subject limit reached - change it in Settings', 'warn'); break; } const p = at(i), h = new Human({ variant: Math.random() < 0.5 ? 'male' : 'female', position: p, yaw: f ? f(i) : rand(0, 6.28), mode: 'stay' }); pushUndo(h.name, () => h.remove()); out.push(h); } return out; }
+function mcMat(c, r, m) { return KT.std('metal', { color: c, roughness: r === undefined ? 0.5 : r, metalness: m === undefined ? 0.35 : m }); }
+
+// ---------------------------------------------------------------- 11. launcher: a steel plate in the floor that fires straight up
+function makeLauncher(cx, cz) {
+  const M = ENV.mats, S = 1.6, y0 = 0.15, red = mcMat(0xb3261e), dk = mcMat(0x30353b, 0.4, 0.8);
+  for (const [x, z, w, d] of [[0, S + 1.1, 2 * S + 4.4, 2.2], [0, -S - 1.1, 2 * S + 4.4, 2.2], [S + 1.1, 0, 2.2, 2 * S], [-S - 1.1, 0, 2.2, 2 * S]]) sBox(cx + x, 0.15, cz + z, w, 0.3, d, M.plate, { tile: 1, surface: 'metal' });
+  sBox(cx, -0.5, cz, 2 * S, 0.2, 2 * S, dk, { noPhys: true }); for (const s of [-1, 1]) { sBox(cx, 0.31, cz + s * (S + 0.12), 2 * S + 0.24, 0.012, 0.16, M.hazard, { noPhys: true, cast: false }); sBox(cx + s * (S + 0.12), 0.31, cz, 0.16, 0.012, 2 * S, M.hazard, { noPhys: true, cast: false }); }
+  const pg = kGroup(kBox(2 * S - 0.1, 0.3, 2 * S - 0.1, 0.03, red), kBox(2 * S - 0.3, 0.02, 2 * S - 0.3, 0.005, M.plate, 0, 0.16, 0)); for (const [a, c] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) pg.add(kCyl(0.14, 0.14, 1.8, M.steel, a * 0.9, -1.0, c * 0.9)); const pm = MC.show(kBakeMesh(pg));
+  const b = MC.kin([new CANNON.Box(new CV3(S - 0.05, 0.15, S - 0.05))], cx, y0, cz), m = { st: 'idle', y: y0, pow: 14 };
+  m.physicsStep = h => { let v = 0; if (m.st === 'up') { v = m.pow; if (m.y >= y0 + 1.3) { m.st = 'down'; v = 0; } } else if (m.st === 'down') { v = -0.9; if (m.y <= y0) { m.y = y0; v = 0; m.st = 'idle'; } } m.y += v * h; b.velocity.set(0, v, 0); b.position.set(cx, m.y - v * h, cz); };
+  m.update = () => { MC.mat(b, pm); };
+  m.reset = () => { m.st = 'idle'; m.y = y0; b.velocity.set(0, 0, 0); b.position.set(cx, y0, cz); MC.mat(b, pm); }; m.reset(); G.machines.push(m);
+  signMesh(signTexture('11', 'LAUNCHER', 'Straight up to the roof', '#ff4b3a'), 3.6, 0.9, cx, 3.2, cz - S - 2.4, 0);
+  const bz = cz + S + 3;
+  makeButton(cx - 1.2, bz, 0, 'LAUNCH', 'Fire the plate', () => { if (m.st !== 'idle') return; m.st = 'up'; SFX.explosion(new V3(cx, 0.5, cz), 0.35); SFX.whoosh(new V3(cx, 1, cz), 0.8, 0.8); FX.addShake(0.25 * clamp(1 - G.player.eyePos().distanceTo(new V3(cx, 1, cz)) / 16, 0, 1)); for (let i = 0; i < 16; i++) FX.smokeP.emit(new V3(cx + rand(-S, S), 0.3, cz + rand(-S, S)), new V3(rand(-2, 2), rand(0.5, 2), rand(-2, 2)), rand(0.8, 1.6), 0.3, 1.2, [0.6, 0.58, 0.55], [0.5, 0.5, 0.5], 0.5, 1.5, -0.2, false); }, 0xff3b2f);
+  makeButton(cx, bz, 0, 'LOAD', 'Two people on the plate', () => { if (m.st !== 'idle') return; mcPeople(2, i => new V3(cx + (i ? 0.6 : -0.6), y0 + 0.17, cz + rand(-0.5, 0.5))); }, 0x2d9cff);
+  makeButton(cx + 1.2, bz, 0, 'POWER', 'Low / high / roof', () => { m.pow = m.pow === 14 ? 20 : m.pow === 20 ? 9 : 14; toast('Launcher: ' + (m.pow === 9 ? 'low' : m.pow === 14 ? 'high' : 'to the roof')); }, 0xffb347);
+  return m;
+}
+
+// ---------------------------------------------------------------- 12. sweeper: a turntable with a padded bar at knee height (and one at head height)
+function makeSweeper(cx, cz) {
+  const M = ENV.mats, R = 7, top = 0.3, blue = mcMat(0x2c5f94), red = mcMat(0xc0392b, 0.6, 0.1), foam = mcMat(0xf1c40f, 0.8, 0);
+  MC.show(kModel('m:sweepbase', () => kGroup(kCyl(R, R + 0.2, top, M.plate, cx, top / 2, cz, 0, 0, 0, 64), kTorus(R, 0.08, foam, cx, top, cz, Math.PI / 2, 0, 0, 10, 72), kCyl(0.7, 0.8, 2.4, blue, cx, top + 1.2, cz, 0, 0, 0, 24))));
+  { const c = new CANNON.Body({ mass: 0, type: CANNON.Body.STATIC, material: Phys.mats.static, collisionFilterGroup: GROUP.STATIC, collisionFilterMask: -1 }); c.addShape(new CANNON.Cylinder(R, R + 0.2, top, 24)); c.position.set(cx, top / 2, cz); c.ud = { type: 'static', surface: 'metal' }; Phys.world.addBody(c); sBox(cx, top + 1.2, cz, 1.2, 2.4, 1.2, null, { surface: 'metal' }); }
+  const L = R - 0.4, lo = MC.show(kBakeMesh(kGroup(kBox(2 * L, 0.36, 0.36, 0.1, red), kBox(1.6, 0.6, 0.6, 0.05, blue)))), hi = MC.show(kBakeMesh(kGroup(kBox(0.3, 0.3, 2 * L, 0.1, foam), kBox(0.5, 0.5, 1.6, 0.05, blue))));
+  const bl = MC.kin([new CANNON.Box(new CV3(L, 0.18, 0.18))], cx, top + 0.45, cz), bh = MC.kin([new CANNON.Box(new CV3(0.15, 0.15, L))], cx, top + 1.65, cz), snd = new Motor(new V3(cx, 1, cz), { f: 55, lp: 420, nf: 500, gain: 0.3 });
+  const m = { lv: 0, w: 0, a: 0, high: false }, SP = [0, 1.1, 2.0, 3.2], q = new Q4(), up = new V3(0, 1, 0);
+  m.physicsStep = h => { m.a += m.w * h; q.setFromAxisAngle(up, m.a); for (const b of [bl, bh]) { b.quaternion.set(q.x, q.y, q.z, q.w); b.angularVelocity.set(0, m.w, 0); } bl.position.set(cx, top + 0.45, cz); bh.position.set(cx, top + 1.65, cz); };
+  m.update = dt => { const t = SP[m.lv]; m.w += clamp(t - m.w, -1.2 * dt, 1.2 * dt); MC.mat(bl, lo); MC.mat(bh, hi); hi.visible = m.high; bh.collisionFilterMask = m.high ? -1 : 0; snd.set(m.w / 3.2, 0); };
+  m.reset = () => { m.lv = 0; m.w = 0; m.high = false; bh.collisionFilterMask = 0; hi.visible = false; snd.stop(); }; m.reset(); G.machines.push(m);
+  signMesh(signTexture('12', 'SWEEPER', 'Jump it or go down', '#f1c40f'), 3.6, 0.9, cx, 3.6, cz - R - 1.2, 0);
+  const bx = cx + R + 2;
+  makeButton(bx, cz - 1.2, -Math.PI / 2, 'SPIN', 'Off / slow / fast / insane', () => { m.lv = (m.lv + 1) % 4; toast('Sweeper: ' + ['off', 'slow', 'fast', 'insane'][m.lv]); SFX.machine(new V3(cx, 1, cz)); }, 0xff3b2f);
+  makeButton(bx, cz, -Math.PI / 2, 'HIGH BAR', 'Second bar at head height', () => { m.high = !m.high; toast(m.high ? 'Head-height bar on' : 'Head-height bar off'); }, 0xffb347);
+  makeButton(bx, cz + 1.2, -Math.PI / 2, 'LOAD', 'Four people on the turntable', () => mcPeople(4, i => { const a = i / 4 * 6.283 + 0.4, r = rand(3, 5.5); return new V3(cx + Math.cos(a) * r, top + 0.02, cz + Math.sin(a) * r); }), 0x2d9cff);
+  return m;
+}
+
+// ---------------------------------------------------------------- 13. piston wall: steel rams punch out of a wall across a lane
+function makePistons(x0, x1, cz) {
+  const M = ENV.mats, wz = cz + 3.2, dk = mcMat(0x3a4047, 0.45, 0.75), yel = mcMat(0xe0a012), mid = (x0 + x1) / 2, L = x1 - x0, n = Math.floor(L / 4.2), reach = 2.7;
+  sBox(mid, 2, wz + 0.3, L + 2, 4, 0.6, M.concrete, { tile: 2 }); for (const s of [-1, 1]) sBox(mid, 0.01, cz + s * 3, L + 2, 0.01, 0.14, M.yellow, { noPhys: true, cast: false }); for (let x = x0; x < x1; x += 1.4) sBox(x, 0.008, cz - 2.6, 0.7, 0.01, 0.5, M.hazard, { noPhys: true, cast: false });
+  const P = []; for (let i = 0; i < n; i++) { const x = x0 + 1.2 + i * (L - 2.4) / Math.max(1, n - 1); MC.show(kGroup(kBox(1.6, 2.2, 0.5, 0.05, yel, x, 1.2, wz - 0.1), kBox(1.64, 0.2, 0.54, 0.02, M.hazard, x, 2.2, wz - 0.1))); const head = MC.show(kBakeMesh(kGroup(kBox(1.2, 1.6, 0.4, 0.06, dk), kBox(1.24, 0.12, 0.44, 0.01, M.hazard, 0, 0.6, 0)))), rod = MC.show(kCyl(0.16, 0.16, 1, M.steel, 0, 0, 0, Math.PI / 2, 0, 0, 16)); const b = MC.kin([new CANNON.Box(new CV3(0.6, 0.8, 0.2))], x, 1.05, wz - 0.55); P.push({ x, b, head, rod, ext: 0, st: 'idle', t: 0, next: i * 0.5 }); }
+  const m = { on: false, t: 0 };
+  m.physicsStep = h => { m.t += h; for (const p of P) { let v = 0; if (p.st === 'idle' && m.on && m.t >= p.next) { p.st = 'out'; SFX.whoosh(new V3(p.x, 1, wz), 0.5, 0.6); } if (p.st === 'out') { v = 10; if (p.ext >= 1) { p.ext = 1; p.st = 'hold'; p.t = 0; v = 0; SFX.impact(new V3(p.x, 1, wz - reach), 0.6, 'metal'); } } else if (p.st === 'hold') { p.t += h; if (p.t > 0.3) p.st = 'in'; } else if (p.st === 'in') { v = -1.5; if (p.ext <= 0) { p.ext = 0; p.st = 'idle'; v = 0; p.next = m.t + 2.6 + rand(0, 1.2); } } p.ext = clamp(p.ext + v * h / reach, 0, 1); const z = wz - 0.55 - p.ext * reach; p.b.position.set(p.x, 1.05, z + v * h); p.b.velocity.set(0, 0, -v); } };
+  m.update = () => { for (const p of P) { MC.mat(p.b, p.head); const zb = p.b.position.z, len = Math.max(0.05, wz - 0.3 - zb); p.rod.position.set(p.x, 1.05, zb + len / 2); p.rod.scale.y = len; } };
+  m.reset = () => { m.on = false; m.t = 0; P.forEach((p, i) => { p.st = 'idle'; p.ext = 0; p.next = i * 0.5; p.b.velocity.set(0, 0, 0); p.b.position.set(p.x, 1.05, wz - 0.55); }); m.update(); }; m.reset(); G.machines.push(m);
+  signMesh(signTexture('13', 'PISTON WALL', 'Stand in the lane at your own risk', '#e0a012'), 4, 1, mid, 4.6, wz - 0.02, 0);
+  makeButton(x0 - 2.2, cz - 1, Math.PI / 2, 'PUNCH', 'Pistons on / off', () => { m.on = !m.on; if (m.on) { m.t = 0; P.forEach((p, i) => { p.next = i * 0.5; }); } toast(m.on ? 'Piston wall running' : 'Piston wall stopping'); }, 0xff3b2f);
+  makeButton(x0 - 2.2, cz + 0.2, Math.PI / 2, 'LOAD', 'People along the lane', () => mcPeople(Math.min(4, P.length), i => new V3(P[Math.floor(i * P.length / Math.min(4, P.length))].x, 0.02, cz + 1.3), () => Math.PI), 0x2d9cff);
+  return m;
+}
+
+// ---------------------------------------------------------------- 14. tumble drum: a giant turning drum with paddles inside
+function makeTumbler(cx, cz) {
+  const M = ENV.mats, R = 3, Lz = 4.6, cy = R + 0.7, N = 20, dk = mcMat(0x30353b, 0.4, 0.8), grn = mcMat(0x2e8b57, 0.45, 0.4), yel = mcMat(0xe0a012);
+  const f = new THREE.Group(); for (const s of [-1, 1]) { const z = cz + s * (Lz / 2 + 0.6); f.add(kBox(0.4, cy + 0.6, 0.4, 0.04, grn, cx - R + 0.6, (cy + 0.6) / 2, z), kBox(0.4, cy + 0.6, 0.4, 0.04, grn, cx + R - 0.6, (cy + 0.6) / 2, z), kBox(2 * R, 0.4, 0.4, 0.04, grn, cx, cy + 0.8, z), kCyl(0.35, 0.35, 0.5, dk, cx, cy, z, Math.PI / 2, 0, 0, 20)); for (const x of [-R + 0.6, R - 0.6]) sBox(cx + x, (cy + 0.6) / 2, z, 0.4, cy + 0.6, 0.4, null, { surface: 'metal' }); } f.add(kBox(2 * R + 1, 0.2, Lz + 2, 0.04, dk, cx, 0.1, cz)); MC.show(kModel('m:tumbframe', () => f)); sBox(cx, 0.1, cz, 2 * R + 1, 0.2, Lz + 2, null, { surface: 'metal' });
+  const g = new THREE.Group(), shapes = [], cq = (a) => new CANNON.Quaternion().setFromAxisAngle(new CV3(0, 0, 1), a), sw = R * Math.sin(Math.PI / N) + 0.04;
+  for (let i = 0; i < N; i++) { const a = i / N * 2 * Math.PI, x = Math.cos(a) * R, y = Math.sin(a) * R; g.add(kBox(sw * 2 - 0.12, 0.12, Lz, 0.02, M.steel, x, y, 0, 0, 0, a + Math.PI / 2)); shapes.push({ shape: new CANNON.Box(new CV3(sw, 0.1, Lz / 2)), off: new CV3(x * 1.02, y * 1.02, 0), quat: cq(a + Math.PI / 2) }); }
+  for (let i = 0; i < 3; i++) { const a = i / 3 * 2 * Math.PI, r = R - 0.55; g.add(kBox(1.1, 0.14, Lz - 0.1, 0.03, yel, Math.cos(a) * r, Math.sin(a) * r, 0, 0, 0, a)); shapes.push({ shape: new CANNON.Box(new CV3(0.55, 0.08, Lz / 2 - 0.05)), off: new CV3(Math.cos(a) * r, Math.sin(a) * r, 0), quat: cq(a) }); }
+  for (const s of [-1, 1]) { g.add(kTorus(R + 0.06, 0.1, dk, 0, 0, s * Lz / 2, 0, 0, 0, 10, 64)); shapes.push({ shape: new CANNON.Cylinder(R + 0.1, R + 0.1, 0.16, 24), off: new CV3(0, 0, s * (Lz / 2 + 0.09)), quat: new CANNON.Quaternion().setFromAxisAngle(new CV3(1, 0, 0), Math.PI / 2) }); }
+  g.add(kMesh(new THREE.CircleGeometry(R + 0.05, 48), dk, 0, 0, -Lz / 2 - 0.02, 0, Math.PI, 0), kMesh(new THREE.CircleGeometry(R + 0.05, 48), new THREE.MeshPhysicalMaterial({ color: 0xcfe6f2, roughness: 0.05, transmission: 0, transparent: true, opacity: 0.18, depthWrite: false }), 0, 0, Lz / 2 + 0.02));
+  const gm = MC.show(kBakeMesh(g)); const b = MC.kin(shapes, cx, cy, cz), snd = new Motor(new V3(cx, cy, cz), { f: 45, lp: 380, nf: 450, noise: 0.5, gain: 0.35 }), m = { lv: 0, w: 0 }, SP = [0, 0.7, 1.5, 2.8];
+  m.physicsStep = () => { b.angularVelocity.set(0, 0, m.w); b.position.set(cx, cy, cz); };
+  m.update = dt => { m.w += clamp(SP[m.lv] - m.w, -0.9 * dt, 0.9 * dt); MC.mat(b, gm); snd.set(m.w / 2.8, 0); };
+  m.reset = () => { m.lv = 0; m.w = 0; b.angularVelocity.set(0, 0, 0); b.quaternion.set(0, 0, 0, 1); snd.stop(); MC.mat(b, gm); }; m.reset(); G.machines.push(m);
+  signMesh(signTexture('14', 'TUMBLER', 'Industrial dryer, people size', '#2ecc71'), 3.6, 0.9, cx, cy + 1.9, cz + Lz / 2 + 0.85, 0);
+  const bz = cz + Lz / 2 + 2.6;
+  makeButton(cx - 0.6, bz, 0, 'TUMBLE', 'Off / slow / fast / wild', () => { m.lv = (m.lv + 1) % 4; toast('Tumbler: ' + ['off', 'slow', 'fast', 'wild'][m.lv]); SFX.machine(new V3(cx, 1, cz)); }, 0xff3b2f);
+  makeButton(cx + 0.6, bz, 0, 'LOAD', 'Two people inside', () => mcPeople(2, i => new V3(cx + (i ? 0.7 : -0.7), cy - R + 0.35, cz + rand(-1, 1))), 0x2d9cff);
+  return m;
+}
+
+// ---------------------------------------------------------------- 15. furnace belt: a conveyor into a burning furnace
+function makeFurnace(x0, x1, cz) {
+  const M = ENV.mats, top = 0.7, mid = (x0 + x1) / 2, L = x1 - x0, brick = KT.std('brick', { color: 0x9a6a55 }), dk = mcMat(0x2a2d31, 0.5, 0.7), fx = x1 + 2.6;
+  sBox(mid, top - 0.1, cz, L, 0.2, 1.6, null, { surface: 'rubber', phys: 'slick' }); sBox(mid, (top - 0.2) / 2, cz, L - 0.4, top - 0.2, 1.2, dk, { surface: 'metal' }); MC.show(kBox(L, 0.04, 1.5, 0.01, M.belt, mid, top + 0.005, cz)); for (const s of [-1, 1]) sBox(mid, top + 0.18, cz + s * 0.85, L, 0.36, 0.08, mcMat(0xb3261e), { surface: 'metal' });
+  // the furnace: brick box with a mouth facing the belt
+  sBox(fx + 2.2, 2.2, cz, 0.6, 4.4, 5, brick, { tile: 2 }); for (const s of [-1, 1]) sBox(fx, 2.2, cz + s * 2.5, 5, 4.4, 0.6, brick, { tile: 2 }); sBox(fx, 4.6, cz, 5, 0.4, 5.6, brick, { tile: 2 }); sBox(fx - 2.2, 3.1, cz, 0.6, 2.6, 5, brick, { tile: 2 }); for (const s of [-1, 1]) sBox(fx - 2.2, 0.9, cz + s * 1.6, 0.6, 1.8, 1.8, brick, { tile: 2 });
+  sBox(fx - 2.5, 1.85, cz, 0.15, 0.2, 1.6, dk, { noPhys: true }); MC.show(kCyl(0.6, 0.7, 9, dk, fx + 1, 9.2, cz + 1.2, 0, 0, 0, 20)); sBox(fx, 0.04, cz, 4, 0.08, 4.4, dk, { surface: 'metal' });
+  const glowM = new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 2.2, 0.5) }), glow = MC.show(kMesh(new THREE.PlaneGeometry(4.3, 4), glowM, fx + 1.88, 2.1, cz, 0, -Math.PI / 2, 0), false), mouthM = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 1.4, 0.3), transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }); MC.show(kMesh(new THREE.PlaneGeometry(1.4, 1.8), mouthM, fx - 1.86, 0.95, cz, 0, -Math.PI / 2, 0), false); void glow;
+  const snd = new Motor(new V3(fx, 1.5, cz), { f: 38, lp: 260, nf: 300, noise: 1.6, gain: 0.35 }), m = { on: false, w: 0, e: 0, s: 0, burnT: 0 };
+  const inBelt = p => p.x > x0 - 0.1 && p.x < x1 + 0.3 && Math.abs(p.z - cz) < 0.8 && p.y > top - 0.05 && p.y < top + 1.9, inFurnace = p => p.x > fx - 2.0 && p.x < fx + 1.9 && Math.abs(p.z - cz) < 2.2 && p.y < 4.2;
+  m.physicsStep = () => { const v = 2.2 * m.w; for (const b of Phys.world.bodies) { if (b.type !== CANNON.Body.DYNAMIC) continue; const p = b.position; if (inBelt(p)) { const k = p.y < top + 0.6 ? 0.5 : 0.05; if (m.w > 0.02) b.wakeUp(); else if (b.sleepState === 2) continue; b.velocity.x += (v - b.velocity.x) * k; } } };
+  m.update = dt => {
+    MC.hop(m, dt, 0, m.on ? 1 : 0, 0.8); snd.set(0.6 + 0.4 * m.w, 0); const fl = 0.8 + 0.2 * Math.sin(G.time * 13) * Math.sin(G.time * 7.3); glowM.color.setRGB(6 * fl, 2.2 * fl, 0.5 * fl); mouthM.opacity = 0.4 + 0.25 * fl;
+    m.e += dt * 50; while (m.e > 1) { m.e--; FX.add.emit(new V3(fx + rand(-2.1, 1.4), 0.3, cz + rand(-0.9, 0.9)), new V3(rand(-0.3, 0.3), rand(1.2, 2.6), rand(-0.3, 0.3)), rand(0.4, 0.9), rand(0.35, 0.6), 0.08, [6, 2.4, 0.5], [1.4, 0.2, 0.03], 0.8, 0.5, -0.8, false); }
+    m.s += dt * 6; while (m.s > 1) { m.s--; FX.smokeP.emit(new V3(fx + 1, 13.8, cz + 1.2), new V3(rand(-0.3, 0.3), rand(1.5, 2.5), rand(-0.3, 0.3)), rand(3, 5), 0.5, 2.5, [0.25, 0.24, 0.23], [0.45, 0.44, 0.43], 0.6, 0.2, -0.1, false); }
+    if ((m.burnT -= dt) > 0) return; m.burnT = 0.4;
+    for (const h of G.humans) { if (h.removed) continue; if (MC.bodies(h).some(q => inFurnace(q.position))) { Fire.ignite(h, 1); h.fall(); for (const t of h.partList) if (inFurnace(t.body.position)) h.damage(t.name, 6, 'burn'); } }
+    for (const p of G.props) if (p.alive && inFurnace(p.body.position)) Fire.ignite(p, 1);
+  };
+  m.reset = () => { m.on = false; m.w = 0; snd.stop(); }; m.reset(); G.machines.push(m);
+  signMesh(signTexture('15', 'FURNACE', '1,100 degrees, one way in', '#ff6a2a'), 4, 1, fx - 2.52, 5.4, cz, -Math.PI / 2);
+  makeButton(x0 - 1.4, cz + 2, Math.PI / 2, 'BELT', 'Conveyor on / off', () => { m.on = !m.on; toast(m.on ? 'Furnace belt running' : 'Furnace belt stopping'); }, 0xff3b2f);
+  makeButton(x0 - 1.4, cz + 3.2, Math.PI / 2, 'LOAD', 'Lay a person on the belt', () => { const h = MC.subject(new V3(x0, 0, cz + 4), 9); if (!h) return; MC.place(h, new V3(x0 + 1.6, top + 0.22, cz), new Q4().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)).premultiply(new Q4().setFromAxisAngle(new V3(0, 1, 0), Math.PI / 2))); h.setState(h.isDummy ? 'dummy' : 'fallen'); h.strapped = G.time + 40; }, 0x2d9cff);
+  return m;
+}
+
+// ---------------------------------------------------------------- 16. boulder ramp: one-tonne boulders down a ramp at a lane of people
+function makeBoulderRamp(xT, xB, cz) {
+  const M = ENV.mats, hT = 7.5, Wd = 4, st = M.concrete, dk = mcMat(0x3a4047, 0.45, 0.75), a = Math.atan2(hT, xT - xB), Lr = Math.hypot(hT, xT - xB), q = new Q4().setFromAxisAngle(new V3(0, 0, 1), a), n = new V3(-Math.sin(a), Math.cos(a), 0), c = new V3((xT + xB) / 2, hT / 2, cz).addScaledVector(n, -0.2);
+  sBox(c.x, c.y, cz, Lr + 0.4, 0.4, Wd, st, { quat: q, tile: 2 }); for (const s of [-1, 1]) { const r = new V3((xT + xB) / 2, hT / 2, cz + s * (Wd / 2 + 0.1)).addScaledVector(n, 0.3); sBox(r.x, r.y, r.z, Lr, 0.6, 0.2, M.yellow, { quat: q, surface: 'metal' }); }
+  for (let x = xB + 3; x < xT; x += 3.2) { const hh = (x - xB) / (xT - xB) * hT - 0.4; for (const s of [-1, 1]) sBox(x, hh / 2, cz + s * (Wd / 2 - 0.3), 0.4, hh, 0.4, dk, { surface: 'metal' }); }
+  sBox(xT + 2.5, hT - 0.25, cz, 5, 0.5, Wd + 2, st, { tile: 2 }); for (const [x, z] of [[xT + 0.4, -Wd / 2 - 0.6], [xT + 0.4, Wd / 2 + 0.6], [xT + 4.6, -Wd / 2 - 0.6], [xT + 4.6, Wd / 2 + 0.6]]) sBox(x, (hT - 0.5) / 2, cz + z, 0.5, hT - 0.5, 0.5, dk, { surface: 'metal' }); sBox(xT + 4.9, hT + 0.5, cz, 0.2, 1, Wd + 2, M.yellow, { surface: 'metal' });
+  const lane = xB - 22; sBox((xB + lane) / 2, 0.01, cz, xB - lane, 0.02, Wd + 1, KT.std('wood', { color: 0xc9a37a }), { tile: 2, noPhys: true, cast: false }); for (const s of [-1, 1]) sBox((xB + lane) / 2, 0.25, cz + s * (Wd / 2 + 0.7), xB - lane, 0.5, 0.3, dk, { surface: 'metal' }); sBox(lane - 1.5, 1.5, cz, 0.6, 3, Wd + 2, M.mat, { tile: 2, phys: 'mat', surface: 'mat' });
+  signMesh(signTexture('16', 'BOULDER RAMP', 'One tonne, rolling', '#9b8a7a'), 4, 1, xT + 2.5, hT + 2.2, cz - Wd / 2 - 1.05, 0);
+  const bz = cz - Wd / 2 - 2.6, bx = xB - 4;
+  makeButton(bx, bz, Math.PI, 'BOULDER', 'Release a boulder at the top', () => { const p = spawnProp('boulder', new V3(xT - 0.8, hT + 0.9, cz + rand(-0.6, 0.6)), 0); p.body.wakeUp(); p.body.velocity.set(-4, -1, 0); p.body.angularVelocity.set(0, 0, 5); SFX.impact(new V3(xT, hT, cz), 1, 'concrete'); }, 0x8a8a8a);
+  makeButton(bx - 1.2, bz, Math.PI, 'PINS', 'Six people at the end of the lane', () => { const P = [[0, 0], [1, -0.6], [1, 0.6], [2, -1.2], [2, 0], [2, 1.2]]; mcPeople(6, i => new V3(xB - 12 - P[i][0] * 1.1, 0.02, cz + P[i][1]), () => Math.PI / 2); }, 0x2d9cff);
+  return null;
 }
