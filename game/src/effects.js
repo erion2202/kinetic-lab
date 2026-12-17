@@ -308,8 +308,37 @@ function megaExplode(pos) {
   // dust and smoke rolling out along the ground
   for (let i = 0; i < 250; i++) { const a = rand(0, Math.PI * 2), r = rand(14, 30) * K; d.set(Math.cos(a) * r, rand(0.5, 2.5) * K, Math.sin(a) * r); S.emit(new V3(p.x, gy + 0.6, p.z), d, rand(4.5, 8), rand(5, 7) * K, rand(14, 22) * K, [0.42, 0.36, 0.3], [0.5, 0.47, 0.43], rand(0.5, 0.75), 1.1, -0.15 * K, false); }
   FX.sparks(p, up, 420, 34 * K);
-  FX.ring(new V3(p.x, gy + 0.08, p.z), up, 48 * K, 1.3, [4, 3, 2]); FX.ring(new V3(p.x, gy + 0.12, p.z), up, 28 * K, 0.8, [6, 4, 2.4]); FX.ring(p.clone().add(new V3(0, 6, 0)), new V3(0, 0, 1).applyAxisAngle(up, rand(0, 6.3)), 30 * K, 1, [3, 2.4, 1.8]);
+  FX.ring(new V3(p.x, gy + 0.08, p.z), up, 48 * K, 1.3, [4, 3, 2]); FX.ring(new V3(p.x, gy + 0.12, p.z), up, 28 * K, 0.8, [6, 4, 2.4]);
   FX.pointLight(p.clone().add(new V3(0, 8, 0)), 0xffa050, 30000, 3, 220);
   FX.flash = Math.max(FX.flash, G.player ? clamp(1.3 - G.player.eyePos().distanceTo(p) / 200, 0.35, 1) : 1);
   FX.addShake(1.5); setTimeout(() => SFX.explosion(p, 2), 380); setTimeout(() => SFX.explosion(p, 1.2), 1100); // the rolling echo
+}
+
+// The nuclear bomb: a blinding white flash, a blast reaching about 150 m that throws everything, people set alight,
+// a fireball the size of a building and a mushroom cloud a few hundred metres high
+function nukeExplode(pos) {
+  const K = 7, p = pos.clone(), up = new V3(0, 1, 0), d = new V3(), o = new V3(), A = FX.add, S = FX.smokeP;
+  const g = Phys.raycast(p.clone().add(new V3(0, 0.5, 0)), p.clone().add(new V3(0, -5, 0)), GROUP.STATIC), gy = g ? g.point.y : p.y - 1.5;
+  // the view has to reach the top of the cloud for a while
+  const cam = G.camera, far0 = cam.far; if (far0 < 900) { cam.far = 900; cam.updateProjectionMatrix(); setTimeout(() => { if (cam.far === 900) { cam.far = far0; cam.updateProjectionMatrix(); } }, 60000); }
+  explode(p, 30, 27, { mega: true });
+  const R = 150; for (const h of G.humans) if (!h.removed && h.pelvis && h.pelvis.position.distanceTo(p) < R * 0.55) Fire.ignite(h, 1);
+  const at = (r, ly) => o.set(p.x + rand(-r, r), Math.max(gy + 0.5, p.y + rand(0, ly)), p.z + rand(-r, r));
+  // white-hot core, then the fireball rising like a second sun
+  for (let i = 0; i < 160; i++) { FX.randDir(new V3(0, 0.3, 0), 1, d).multiplyScalar(rand(2, 9) * K); A.emit(at(6, 6), d, rand(0.6, 1.4), rand(6, 10) * K, rand(14, 22) * K, [30, 26, 20], [14, 6, 1.6], 1, 2.6, -2 * K, false); }
+  for (let i = 0; i < 520; i++) { FX.randDir(new V3(0, 0.6, 0), 1, d).multiplyScalar(rand(2, 12) * K); A.emit(at(8, 8), d, rand(2, 5), rand(6, 9) * K, rand(14, 22) * K, [18, 8, 2.2], [1.4, 0.3, 0.05], 1, 1.6, -3.5 * K, false); }
+  // fire carried up the stem into the cap
+  for (let i = 0; i < 260; i++) { d.set(rand(-1.5, 1.5) * K, rand(4, 8) * K, rand(-1.5, 1.5) * K); A.emit(at(5, 4), d, rand(4, 8), rand(7, 10) * K, rand(12, 18) * K, [12, 5, 1.2], [0.5, 0.1, 0.02], 0.9, 0.42, -0.4 * K, false); }
+  // the stem, the cap rolling outwards and a skirt of condensation round the stem
+  for (let i = 0; i < 280; i++) { d.set(rand(-1, 1) * K, rand(2.5, 7) * K, rand(-1, 1) * K); S.emit(at(6, 3), d, rand(30, 40), rand(6, 9) * K, rand(14, 22) * K, [0.26, 0.2, 0.16], [0.42, 0.4, 0.38], rand(0.65, 0.9), 0.34, -0.35 * K, false); }
+  for (let i = 0; i < 420; i++) { const a = rand(0, Math.PI * 2), r = rand(3, 9) * K; d.set(Math.cos(a) * r, rand(8, 10) * K, Math.sin(a) * r); S.emit(at(5, 3), d, rand(32, 42), rand(10, 14) * K, rand(26, 40) * K, [0.3, 0.22, 0.17], [0.55, 0.52, 0.5], rand(0.65, 0.9), 0.4, -0.22 * K, false); }
+  for (let i = 0; i < 90; i++) { const a = rand(0, Math.PI * 2), r = rand(10, 16) * K; d.set(Math.cos(a) * r, rand(3, 4) * K, Math.sin(a) * r); S.emit(at(4, 2), d, rand(10, 16), rand(6, 9) * K, rand(14, 22) * K, [0.85, 0.86, 0.88], [0.7, 0.72, 0.75], rand(0.35, 0.55), 0.9, -0.1 * K, false); }
+  // the ground wave of dust racing outwards
+  for (let i = 0; i < 300; i++) { const a = rand(0, Math.PI * 2), r = rand(16, 34) * K; d.set(Math.cos(a) * r, rand(0.3, 2) * K, Math.sin(a) * r); S.emit(new V3(p.x, gy + 1, p.z), d, rand(8, 14), rand(5, 7) * K, rand(14, 24) * K, [0.46, 0.39, 0.32], [0.55, 0.51, 0.46], rand(0.55, 0.8), 0.9, -0.1 * K, false); }
+  FX.sparks(p, up, 700, 34 * K);
+  FX.ring(new V3(p.x, gy + 0.1, p.z), up, 48 * K, 2.4, [1.6, 1.4, 1.2]); FX.ring(new V3(p.x, gy + 0.15, p.z), up, 30 * K, 1.4, [2.4, 1.8, 1.1]);
+  FX.pointLight(p.clone().add(new V3(0, 30, 0)), 0xfff0d8, 400000, 6, 700);
+  FX.flashColor.setRGB(1, 0.97, 0.9); FX.flash = 1; setTimeout(() => FX.flashColor.setRGB(1, 0.85, 0.6), 3000);
+  FX.addShake(1.5); setTimeout(() => FX.addShake(1.2), 1500); setTimeout(() => FX.addShake(0.8), 3200);
+  setTimeout(() => SFX.explosion(p, 3), 250); setTimeout(() => SFX.explosion(p, 2.4), 900); setTimeout(() => SFX.explosion(p, 1.6), 2200); setTimeout(() => SFX.explosion(p, 1), 4000); // a long roll of thunder
 }
