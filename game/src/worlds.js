@@ -91,12 +91,14 @@ function buildFactory() {
   for (const [y, r, m] of [[4.4, 0.16, rust], [4.85, 0.1, grey], [5.15, 0.07, M.yellow]]) { const c = kCyl(r, r, W - 1, m, 0, y, -D / 2 + 0.35, 0, 0, Math.PI / 2, 16); c.userData.static = true; c.receiveShadow = true; G.scene.add(c); } for (let x = -W / 2 + 2; x < W / 2 - 1; x += 4) sBox(x, 4.75, -D / 2 + 0.22, 0.08, 1.1, 0.4, M.darkSteel, { noPhys: true, cast: false });
   { const d = KT.std('metal', { color: 0xb9c1c7, roughness: 0.35, metalness: 0.8 }); for (const z of [9.5]) { const c = kCyl(0.55, 0.55, W - 2, d, 0, H - 4, z, 0, 0, Math.PI / 2, 28); c.receiveShadow = true; G.scene.add(c); const rg = []; for (let x = -W / 2 + 2; x < W / 2 - 1; x += 2) rg.push([x, H - 4, z]); wCopies('w:duct', () => kGroup(kTorus(0.56, 0.03, d, 0, 0, 0, 0, Math.PI / 2, 0, 8, 28)), rg); } }
   // machines along the back wall
-  const z = -14; makeCrusher(-25, z); makeBlender(-9, z); makeShredder(6, z); makeSawLine(15.2, 31, z);
-  makeCentrifuge(-25, 14); makeFan(35.6, 4, 21); makeCannon(-7, 19, 33);
+  // every machine gets its control cabinet, beacon and cable cover (mcDress)
+  const dress = (name, x, zz, fn) => { const n0 = G.buttons.length, m = fn(); mcDress(m, G.buttons.slice(n0), name, x, zz); return m; }, z = -14;
+  dress('CRUSHER', -25, z, () => makeCrusher(-25, z)); dress('BLENDER', -9, z, () => makeBlender(-9, z)); dress('SHREDDER', 6, z, () => makeShredder(6, z)); dress('SAW LINE', 23, z, () => makeSawLine(15.2, 31, z));
+  dress('CENTRIFUGE', -25, 14, () => makeCentrifuge(-25, 14)); dress('WIND FAN', 30, 4, () => makeFan(35.6, 4, 21)); dress('CANNON', -7, 19, () => makeCannon(-7, 19, 33));
   // the new wings: west and east
-  makeWrecker(-52, -16); makeDropTower(-52, 20); makeRoller(42, 66, -16);
+  dress('WRECKER', -52, -16, () => makeWrecker(-52, -16)); dress('DROP TOWER', -52, 20, () => makeDropTower(-52, 20)); dress('STEAMROLLER', 54, -16, () => makeRoller(42, 66, -16));
   // the outer ring: launcher, sweeper, piston wall, tumble drum, furnace belt, boulder ramp
-  makeLauncher(-82, 30); makeSweeper(-40, 41); makePistons(-2, 26, 44); makeTumbler(48, 40); makeFurnace(-44, -22, -43); makeBoulderRamp(94, 76, -40);
+  dress('LAUNCHER', -82, 30, () => makeLauncher(-82, 30)); dress('SWEEPER', -40, 41, () => makeSweeper(-40, 41)); dress('PISTONS', 12, 44, () => makePistons(-2, 26, 44)); dress('TUMBLER', 48, 40, () => makeTumbler(48, 40)); dress('FURNACE', -30, -43, () => makeFurnace(-44, -22, -43)); dress('BOULDERS', 85, -40, () => makeBoulderRamp(94, 76, -40));
   factoryExtras(W, D, H, grey, rust, M);
   // walkway behind the machines, level with the open tops
   { const y = 3.55, zz = -18.6, x0 = -14, x1 = 12.6, w = 1.9, mid = (x0 + x1) / 2; sBox(mid, y - 0.06, zz, x1 - x0, 0.12, w, M.plate, { tile: 1, surface: 'metal' }); for (let x = x0 + 0.1; x <= x1; x += 3.8) { sBox(x, y / 2 - 0.06, zz - w / 2 + 0.1, 0.12, y - 0.12, 0.12, grey, { surface: 'metal' }); } for (const x of [-14, -12.2, -5.8, 2.2, 9.8, 12.6]) sBox(x, y / 2 - 0.06, zz + w / 2 - 0.1, 0.12, y - 0.12, 0.12, grey, { surface: 'metal' });
@@ -108,7 +110,7 @@ function buildFactory() {
   sBox(22, 0.5, D / 2 - 2.8, 8, 1, 1.2, KT.std('wood', { color: 0x9a7f63 }), { tile: 1, surface: 'wood' }); sBox(22, 2.3, D / 2 - 0.3, 8, 2.2, 0.06, KT.std('wood', { color: 0x7d6a55 }), { tile: 1, noPhys: true });
   { const g = new THREE.Group(); for (let i = 0; i < 15; i++) { const x = 18.6 + i * 0.5, l = 0.25 + hash2(i, 3, 5) * 0.4; g.add(kBox(0.045, l, 0.02, 0.005, M.steel, x, 2.9 - l / 2, D / 2 - 0.35), kBox(i % 3 ? 0.06 : 0.22, 0.09, 0.03, 0.008, i % 2 ? grey : rust, x, 2.9 - l, D / 2 - 0.36)); } MC.show(kModel('w:tools', () => g)); }
   signMesh(signTexture('M', 'MACHINE WORLD', 'Keep hands, feet and everything else away', '#ffb020'), 10, 2.5, 0, 9, D / 2 - 0.12, Math.PI);
-  wLights([0xe8ebee, 0x8a7d70, 1.6], [[-60, 10, 0, 0xffd9a8, 380, 80], [0, 10.5, 0, 0xffe2bd, 300, 70], [60, 10, 0, 0xffd9a8, 380, 80]]); mergeStaticMeshes(G.scene);
+  wLights([0xe8ebee, 0x8a7d70, 1.6], [[-60, 10, 0, 0xffd9a8, 380, 80], [0, 10.5, 0, 0xffe2bd, 300, 70], [60, 10, 0, 0xffd9a8, 380, 80]]); if (typeof Real !== 'undefined' && Real.wearScene) Real.wearScene(G.scene, [M.yellow, M.hazard, M.plate, M.steel, M.darkSteel]); mergeStaticMeshes(G.scene);
   return { bg: new THREE.Color(0x0e1013), sun: { color: 0xffe9cc, k: 1.9, off: new V3(-11, 34, 13), r: 30 }, bounds: { minX: -W / 2 + 2, maxX: W / 2 - 2, minZ: -D / 2 + 3, maxZ: D / 2 - 3 }, exposure: 1.08 };
 }
 

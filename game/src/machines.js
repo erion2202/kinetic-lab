@@ -558,3 +558,29 @@ function makeBoulderRamp(xT, xB, cz) {
   makeButton(bx - 1.2, bz, Math.PI, 'PINS', 'Six people at the end of the lane', () => { const P = [[0, 0], [1, -0.6], [1, 0.6], [2, -1.2], [2, 0], [2, 1.2]]; mcPeople(6, i => new V3(xB - 12 - P[i][0] * 1.1, 0.02, cz + P[i][1]), () => Math.PI / 2); }, 0x2d9cff);
   return null;
 }
+
+// ---------------------------------------------------------------- what stands round every machine: control cabinet with a status screen, lamps and an
+// emergency stop, a warning beacon that turns while it runs, and a cable cover across the floor to the machine
+function mcActive(m) { return !!m && !!(m.on || m.w > 0.05 || (m.st && m.st !== 'idle') || m.lv > 0 || m.h || m.A > 0.05 || m.slapping); }
+function mcDress(m, btns, name, mx, mz) {
+  if (!btns.length) return; const M = ENV.mats, X = new V3(), rot = btns[0].group.rotation.y; X.set(Math.cos(rot), 0, -Math.sin(rot));
+  let far = btns[0]; for (const b of btns) if (b.group.position.clone().dot(X) > far.group.position.clone().dot(X)) far = b;
+  const p = far.group.position.clone().addScaledVector(X, 1.15), C = mcDress.mats || (mcDress.mats = { body: new THREE.MeshStandardMaterial({ color: 0xbfc4c2, roughness: 0.55, metalness: 0.25 }), plinth: new THREE.MeshStandardMaterial({ color: 0x1d1f22, roughness: 0.8 }), chrome: new THREE.MeshStandardMaterial({ color: 0xdfe3e6, roughness: 0.2, metalness: 1 }), red: new THREE.MeshStandardMaterial({ color: 0xc0171b, roughness: 0.35 }), ylw: new THREE.MeshStandardMaterial({ color: 0xf2c311, roughness: 0.5 }), seam: new THREE.MeshStandardMaterial({ color: 0x2a2c2e, roughness: 0.7 }) });
+  const g = new THREE.Group(); g.position.copy(p); g.rotation.y = rot;
+  g.add(kBox(0.9, 0.1, 0.5, 0.01, C.plinth, 0, 0.05, 0), kBox(0.86, 1.6, 0.44, 0.03, C.body, 0, 0.9, 0), kBox(0.9, 0.06, 0.48, 0.01, C.body, 0, 1.73, 0), kBox(0.005, 1.5, 0.005, 0, C.seam, 0, 0.9, 0.222), kBox(0.03, 0.2, 0.03, 0.01, C.chrome, 0.33, 0.95, 0.235), kBox(0.03, 0.2, 0.03, 0.01, C.chrome, -0.33, 0.95, 0.235));
+  for (const [x, y, col] of [[-0.3, 1.45, 0x18c04a], [-0.2, 1.45, 0xffa000], [-0.1, 1.45, 0xe02020]]) { const lm = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.2, roughness: 0.3 }); g.add(kCyl(0.028, 0.028, 0.03, lm, x, y, 0.235, Math.PI / 2, 0, 0, 14)); g.userData['lamp' + col] = lm; }
+  g.add(kCyl(0.065, 0.075, 0.05, C.red, 0.28, 1.3, 0.24, Math.PI / 2, 0, 0, 20), kCyl(0.085, 0.085, 0.02, C.ylw, 0.28, 1.3, 0.222, Math.PI / 2, 0, 0, 20));
+  const { c, ctx } = makeCanvas(256, 128), tex = texFrom(c, true), screen = kMesh(new THREE.PlaneGeometry(0.42, 0.21), new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(1.5, 1.5, 1.5) }), -0.12, 1.22, 0.224); g.add(screen);
+  const warn = (() => { const k = makeCanvas(64); k.ctx.clearRect(0, 0, 64, 64); k.ctx.fillStyle = '#f2c311'; k.ctx.beginPath(); k.ctx.moveTo(32, 4); k.ctx.lineTo(61, 58); k.ctx.lineTo(3, 58); k.ctx.closePath(); k.ctx.fill(); k.ctx.lineWidth = 4; k.ctx.strokeStyle = '#111'; k.ctx.stroke(); k.ctx.fillStyle = '#111'; k.ctx.fillRect(29, 20, 6, 22); k.ctx.fillRect(29, 46, 6, 6); return new THREE.MeshStandardMaterial({ map: texFrom(k.c, true), transparent: true, roughness: 0.6 }); })(); g.add(kMesh(new THREE.PlaneGeometry(0.16, 0.16), warn, 0.2, 0.75, 0.223));
+  // beacon on top
+  const lens = new THREE.MeshStandardMaterial({ color: 0xff9a10, emissive: 0xff8a00, emissiveIntensity: 0.15, roughness: 0.2, transparent: true, opacity: 0.85 }), refl = kBox(0.09, 0.1, 0.005, 0.002, C.chrome, 0, 0, 0), spin = new THREE.Group(); spin.add(refl); spin.position.set(0.25, 1.9, 0);
+  g.add(kCyl(0.07, 0.08, 0.06, C.plinth, 0.25, 1.79, 0, 0, 0, 0, 16), kCyl(0.065, 0.065, 0.16, lens, 0.25, 1.9, 0, 0, 0, 0, 20), kMesh(new THREE.SphereGeometry(0.065, 16, 8, 0, 6.283, 0, Math.PI / 2), lens, 0.25, 1.98, 0), spin);
+  MC.show(g); sBox(p.x, 0.9, p.z, 0.9, 1.8, 0.5, null, { surface: 'metal', quat: new Q4().setFromAxisAngle(new V3(0, 1, 0), rot) });
+  // cable cover across the floor towards the machine
+  { const to = new V3(mx, 0, mz), d = to.clone().sub(p).setY(0), L = Math.max(0, d.length() - 2.2); if (L > 0.6) { d.normalize(); const mid = p.clone().addScaledVector(d, 0.3 + L / 2).setY(0.025), a = Math.atan2(d.x, d.z); MC.show(kBox(0.3, 0.05, L, 0.02, C.ylw, mid.x, 0.025, mid.z, 0, a, 0)); for (let s = 0; s < L; s += 0.6) { const q = p.clone().addScaledVector(d, 0.3 + s + 0.15); MC.show(kBox(0.31, 0.052, 0.3, 0.01, C.plinth, q.x, 0.026, q.z, 0, a, 0), false); } } }
+  // status screen, lamps, beacon
+  let was = null; const beep = p.clone().setY(1.8);
+  const draw = on => { ctx.fillStyle = '#061014'; ctx.fillRect(0, 0, 256, 128); ctx.fillStyle = '#5fd0e0'; ctx.font = '700 30px Bahnschrift, Segoe UI, Arial'; ctx.fillText(name, 14, 42); ctx.fillStyle = on ? '#ffb020' : '#3bd16f'; ctx.font = '700 36px Bahnschrift, Consolas, monospace'; ctx.fillText(on ? 'RUNNING' : 'READY', 14, 96); ctx.fillStyle = '#16323a'; ctx.fillRect(14, 106, 228, 8); if (on) { ctx.fillStyle = '#ffb020'; ctx.fillRect(14, 106, 228, 8); } tex.needsUpdate = true; };
+  draw(false);
+  G.machines.push({ update(dt) { const on = mcActive(m); if (on !== was) { if (was !== null && on) SFX.beep(beep, 880, 0.18); was = on; draw(on); g.userData['lamp' + 0xffa000].emissiveIntensity = on ? 3 : 0.2; } g.userData['lamp' + 0x18c04a].emissiveIntensity = 2.2; const t = G.realTime; lens.emissiveIntensity = on ? 2.5 + 1.5 * Math.max(0, Math.sin(t * 12)) : 0.15; if (on) spin.rotation.y += dt * 9; }, reset() { was = null; } });
+}

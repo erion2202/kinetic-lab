@@ -83,6 +83,37 @@ const Real = {
     };
     mat.customProgramCacheKey = () => 'realPaint'; mat.needsUpdate = true;
   },
+  // ------------------------------------------------------------ machines: chipped paint showing bare steel, grime from the floor up, oil streaks, a little rust
+  machineWear(mat) {
+    if (!mat || mat.userData.realWear) return; mat.userData.realWear = true; const ob = mat.onBeforeCompile;
+    mat.onBeforeCompile = (sh, r) => {
+      if (ob) ob(sh, r);
+      sh.vertexShader = 'varying vec3 vMW; varying vec3 vMN;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+        vec4 mwP = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+        mwP = instanceMatrix * mwP;
+        #endif
+        vMW = (modelMatrix * mwP).xyz; vMN = normalize(mat3(modelMatrix) * objectNormal);`);
+      sh.fragmentShader = 'varying vec3 vMW; varying vec3 vMN; float mwChip = 0.0, mwDirt = 0.0;\n' + this.NOISE + '\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        { vec3 an = abs(vMN); vec2 p2 = an.y > 0.7 ? vMW.xz : (an.x > an.z ? vMW.zy : vMW.xy);
+          diffuseColor.rgb *= 0.9 + 0.1 * rF(p2 * 0.7);
+          float low = 1.0 - smoothstep(0.0, 1.5, vMW.y);
+          mwDirt = clamp(low * (0.35 + 0.65 * rF(p2 * 3.0)) + (an.y < 0.5 ? smoothstep(0.6, 0.92, rN(vec2(p2.x * 9.0, vMW.y * 0.55))) * 0.45 : 0.0) + (vMN.y > 0.7 ? rF(p2 * 2.0) * 0.25 : 0.0), 0.0, 1.0);
+          float rust = smoothstep(0.8, 0.96, rF(p2 * 1.7 + 31.0)) * (0.5 + 0.5 * low);
+          mwChip = smoothstep(0.8, 0.88, rN(p2 * 26.0) * 0.55 + rF(p2 * 5.0) * 0.45) * (0.35 + 0.65 * max(clamp(vMN.y, 0.0, 1.0), low));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.17, 0.14), mwDirt * 0.5);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.15, 0.07), rust * 0.55);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.52, 0.53, 0.55), mwChip); }`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(clamp(roughnessFactor + mwDirt * 0.3, 0.0, 1.0), 0.32, mwChip);`).replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+        metalnessFactor = mix(metalnessFactor, 0.9, mwChip);`);
+    };
+    const ck = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : null; mat.customProgramCacheKey = () => (ck ? ck() : '') + '|realWear'; mat.needsUpdate = true;
+  },
+  // every painted or steel surface in a world (not people, glass, lamps or screens), plus the listed materials
+  wearScene(root, extra) {
+    const set = new Set(extra || []), ok = m => m && m.isMeshStandardMaterial && !m.transparent && !m.userData.klKey && !(m.emissive && m.emissive.getHex() && m.emissiveIntensity > 0.05) && m.roughness >= 0.15 && (m.metalness >= 0.1 || set.has(m));
+    root.traverse(o => { if (!o.isMesh || o.isSkinnedMesh || o.userData.button) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (ok(m)) this.machineWear(m); });
+  },
   // ------------------------------------------------------------ city windows: every room behind the glass is a little different, a few have a lamp on
   windows(mat) {
     if (!mat || mat.userData.realWin) return; mat.userData.realWin = true; const ob = mat.onBeforeCompile;
