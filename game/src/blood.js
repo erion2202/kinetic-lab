@@ -38,6 +38,7 @@ uniform float uSuit;
 uniform vec3 uSuitSkin;
 uniform vec3 uTint; // clothing colour of this person
 uniform float uBurn; // 0 .. 1 charred by fire (fire.js)
+uniform vec4 uSw[6]; // swollen lumps from slaps (admin.js): bind-space centre, w = how far the skin is pushed out (m)
 uniform float uOpen; // 1: the body has been cut open, the inside of the skin is flesh (anatomy3d.js)
 float klSuit = 0.0; // 1 suit, 2 bare arm or leg
 varying float vGone; // carried only by the skull (removed with the head)
@@ -247,11 +248,11 @@ function bloodPatchMaterial(mat, U, cloth) {
   mat.onBeforeCompile = (sh, r) => {
     if (prev) prev.call(mat, sh, r);
     Object.assign(sh.uniforms, { uWa: U.uWa, uWb: U.uWb, uWc: U.uWc, uWd: U.uWd, uWe: U.uWe, uWn: U.uWn, uCloth: { value: cloth === true ? 1 : 0 },
-      uCutC: U.uCutC, uCutN: U.uCutN, uCutT: U.uCutT, uSuit: U.uSuit, uSuitSkin: U.uSuitSkin, uTint: U.uTint, uBurn: U.uBurn, uOpen: U.uOpen });
-    sh.vertexShader = 'attribute vec4 aSuit;\nuniform float uSuit;\nvarying float vSuit;\nattribute float aGone;\nattribute float aSoak;\nvarying float vGone;\nvarying float vSoak;\nvarying vec3 vBindPos;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vBindPos = position; vGone = aGone; vSoak = aSoak; vSuit = aSuit.w; transformed += aSuit.xyz * uSuit;');
+      uCutC: U.uCutC, uCutN: U.uCutN, uCutT: U.uCutT, uSuit: U.uSuit, uSuitSkin: U.uSuitSkin, uTint: U.uTint, uBurn: U.uBurn, uOpen: U.uOpen, uSw: U.uSw });
+    sh.vertexShader = 'attribute vec4 aSuit;\nuniform float uSuit;\nuniform vec4 uSw[6];\nvarying float vSuit;\nattribute float aGone;\nattribute float aSoak;\nvarying float vGone;\nvarying float vSoak;\nvarying vec3 vBindPos;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vBindPos = position; vGone = aGone; vSoak = aSoak; vSuit = aSuit.w; transformed += aSuit.xyz * uSuit;\n  for (int i = 0; i < 6; i++) { if (uSw[i].w > 0.0) { vec3 sd = position - uSw[i].xyz; transformed += normal * uSw[i].w * exp(-dot(sd, sd) * 560.0); } }');
     sh.fragmentShader = BLOOD_FRAG_HEAD + sh.fragmentShader
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  klCut();')
-      .replace('#include <color_fragment>', '#include <color_fragment>\n' + BLOOD_FRAG_COLOR)
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' + BLOOD_FRAG_COLOR + '\n  { float sw = 0.0; for (int i = 0; i < 6; i++) { if (uSw[i].w > 0.0) { vec3 sd = vBindPos - uSw[i].xyz; sw += uSw[i].w * exp(-dot(sd, sd) * 640.0); } } sw = clamp(sw * 34.0, 0.0, 1.0); diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.95, 0.5, 0.48), vec3(0.6, 0.32, 0.45), smoothstep(0.5, 1.0, sw)), sw * 0.9); }')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  if (uOpen > 0.5 && !gl_FrontFacing) roughnessFactor = 0.85;')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + BLOOD_FRAG_ROUGH)
       .replace('#include <normal_fragment_maps>', '  vec3 klN0 = normal;\n#include <normal_fragment_maps>\n' + BLOOD_FRAG_NORMAL)
@@ -425,7 +426,7 @@ const Blood = {
 
   // ------------------------------------------------------------ subjects
   setup(h) {
-    const U = { uWa: { value: [] }, uWb: { value: [] }, uWc: { value: [] }, uWd: { value: [] }, uWe: { value: [] }, uWn: { value: 0 }, uTint: { value: new THREE.Color(...((h.avatar && h.avatar.tint) || [1, 1, 1])) }, uSuit: { value: 0 }, uSuitSkin: { value: new THREE.Color(0.5, 0.3, 0.2) }, uBurn: { value: 0 }, uOpen: { value: 0 },
+    const U = { uWa: { value: [] }, uWb: { value: [] }, uWc: { value: [] }, uWd: { value: [] }, uWe: { value: [] }, uWn: { value: 0 }, uTint: { value: new THREE.Color(...((h.avatar && h.avatar.tint) || [1, 1, 1])) }, uSuit: { value: 0 }, uSuitSkin: { value: new THREE.Color(0.5, 0.3, 0.2) }, uBurn: { value: 0 }, uOpen: { value: 0 }, uSw: { value: [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector4(0, 0, 0, 0)) },
       uCutC: { value: new THREE.Vector4(0, 0, 0, 0) }, uCutN /* w = 0: head intact (an empty Vector4 has w = 1) */: { value: new THREE.Vector4(0, 1, 0, 0) }, uCutT: { value: new THREE.Vector4(1, 0, 0, 0) } };
     for (let i = 0; i < BLOOD_MAXW; i++) { U.uWa.value.push(new THREE.Vector4()); U.uWb.value.push(new THREE.Vector4()); U.uWc.value.push(new THREE.Vector4(0, -1, 0, 0)); U.uWd.value.push(new THREE.Vector4(1, 0, 0, 0)); U.uWe.value.push(new THREE.Vector4(0, 0, 1, 0.01)); }
     const cm = h.vis.clothModes;
@@ -434,6 +435,7 @@ const Blood = {
   },
   heal(h) {
     if (!h.blood) return;
+    if (h.blood.U.uSw) for (const u of h.blood.U.uSw.value) u.w = 0; h.slapN = 0; // slapped-up face back to normal
     if (h.headless && typeof Gore !== 'undefined') Gore.restore(h);
     h._tear = h._cough = null;
     h.blood.wounds.length = 0; h.blood.loss = 0; h.blood.U.uWn.value = 0;

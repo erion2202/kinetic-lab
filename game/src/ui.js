@@ -351,7 +351,7 @@ const UI = {
       if (G.physicsFrozen) flags.push('<span class="warn">TIME FROZEN</span>');
       if (!G.gravityOn) flags.push('<span class="warn">ZERO GRAVITY</span>');
       if (G.timeScale < 1) flags.push('<span class="warn">SLOW MOTION</span>');
-      if (Admin.on) flags.push('<span class="warn">' + (Admin.picking ? 'ADMIN: PICK ' + (Admin.picks.length ? 'SECOND' : 'FIRST') + ' PERSON' : 'ADMIN') + '</span>');
+      if (Admin.picking === 'slap') flags.push('<span class="warn">SLAP BATTLE: AIM AT THE OPPONENT AND CLICK</span>'); else if (Admin.on) flags.push('<span class="warn">' + (Admin.picking ? 'ADMIN: PICK ' + (Admin.picks.length ? 'SECOND' : 'FIRST') + ' PERSON' : 'ADMIN') + '</span>');
       if (G.player.noclip) flags.push('<span class="warn">NOCLIP</span>');
       const btxt = btn ? `<br><b>[LMB]</b> press ${btn.label}` : '';
       $('info').innerHTML = `<b>${SCENARIOS[Game.scenario].name}</b><br>Subjects ${G.humans.length} &middot; Objects ${G.props.length}${flags.length ? '<br>' + flags.join(' &middot; ') : ''}${btxt}`;
@@ -559,6 +559,7 @@ const UI = {
     sec('Actions');
     btn('Wave', needActive('wave')); btn('Punch', needActive('punch')); btn('Kick', needActive('kick'));
     btn('Jump', needActive('jump')); btn('Cower', needActive('cower'));
+    btn('Slap battle...', () => Admin.slapStart(h));
     btn('Bring to me', () => {
       const P = G.player, d = new V3(-Math.sin(P.yaw), 0, -Math.cos(P.yaw));
       const p = toT(P.body.position).addScaledVector(d, 2.2); p.y = 0;

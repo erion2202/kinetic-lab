@@ -49,11 +49,17 @@ const Admin = {
     if (this.picks.includes(h)) { this.picks.length = 0; toast('Unselected  ·  click the first person'); return true; }
     this.picks.push(h); SFX.click(1200);
     if (this.picks.length < 2) { toast(h.name + ' picked  ·  now click the second person'); return true; }
-    const [a, b] = this.picks; this.cancel(); const bad = this.unfit(a); if (bad) toast(bad, 'warn'); else this.pair(a, b);
+    const kind = this.picking === 'slap' ? 'slap' : 'kiss', [a, b] = this.picks; this.cancel(); const bad = this.unfit(a); if (bad) toast(bad, 'warn'); else this.pair(a, b, kind);
     return true;
   },
+  // slap battle (anyone can start one, from the person menu): h is the first fighter, a click on the second starts it
+  slapStart(h) {
+    if (typeof Net !== 'undefined' && Net.guest) { toast('Only the host can start a slap battle'); return; }
+    this.picking = 'slap'; const why = this.unfit(h); if (why) { this.cancel(); toast(why, 'warn'); return; }
+    this.picks = [h]; SFX.click(1200); toast(h.name + ' is ready to slap  ·  aim at the opponent and click');
+  },
   unfit(h) {
-    if (h.isDummy) return 'Crash dummies are not the romantic type';
+    if (h.isDummy) return this.picking === 'slap' ? 'Crash dummies have no face to slap' : 'Crash dummies are not the romantic type';
     if (!h.avatar || h.headless || h.slain || !h.conscious) return h.name + ' is in no state for that - press R to heal everyone';
     if (h.mate) return h.name + ' is already busy';
     if (h.state !== 'active' || !h.canStand()) return h.name + ' must be standing';
@@ -61,10 +67,10 @@ const Admin = {
   },
 
   // ------------------------------------------------------------ the couple
-  pair(a, b) {
-    const P = { a, b, stage: 'walk', t: 0, k: 0, D: 0.62, v: 0, lat: 0, kiss: 0, best: Infinity, stuck: 0, heart: 0.4, ph: rand(0, 6) };
+  pair(a, b, kind) {
+    const P = { kind: kind || 'kiss', a, b, stage: 'walk', t: 0, k: 0, D: kind === 'slap' ? 0.8 : 0.62, v: 0, lat: 0, kiss: 0, best: Infinity, stuck: 0, heart: 0.4, ph: rand(0, 6) };
     for (const [h, o] of [[a, b], [b, a]]) { h.mate = o; h.pairing = P; h.mateMode = h.mode; h.mode = 'stay'; h.action = null; h.wander = null; h.turningTo = undefined; }
-    this.pairs.push(P); toast(a.name + ' and ' + b.name); return P;
+    this.pairs.push(P); toast(kind === 'slap' ? 'SLAP BATTLE: ' + a.name + ' vs ' + b.name : a.name + ' and ' + b.name); return P;
   },
   end(P, msg) {
     const i = this.pairs.indexOf(P); if (i < 0) return; this.pairs.splice(i, 1);
@@ -90,7 +96,7 @@ const Admin = {
 
   // arms, neck and back on top of the standing pose
   pose(h, o) {
-    const P = h.pairing, k = smoothstep(0, 1, P.k); if (k <= 0) return;
+    const P = h.pairing; if (P.kind === 'slap') return; const k = smoothstep(0, 1, P.k); if (k <= 0) return;
     const up = h === P.a ? P.v : -P.v, tall = P.tall === h, T = G.time + P.ph, sway = P.kiss > 0 ? 1 : 0, add = (n, x, y, z) => { const e = o[JI[n]]; e[0] = lerp(e[0], x, k); e[1] = lerp(e[1], y, k); e[2] = lerp(e[2], z, k); };
     // heads tilt to opposite sides, the shorter one looks up
     add('neck', 0.02 - h.lean * 0.35 + (up > 0 ? up * 0.25 : up * 0.75) + sway * 0.035 * Math.sin(T * 1.7 + (tall ? 0 : 1.3)), sway * 0.05 * Math.sin(T * 1.1), 0.34 + sway * 0.06 * Math.sin(T * 0.9));
@@ -113,6 +119,7 @@ const Admin = {
     this.mark();
   },
   updatePair(P, dt) {
+    if (P.kind === 'slap') return this.updateSlap(P, dt);
     const { a, b } = P; P.t += dt;
     for (const h of [a, b]) if (h.removed || h.headless || h.state !== 'active' || h.stumble || h.action || h.held || h.pain > 25) { this.end(P); return; }
     const p = a.pelvis.position, q = b.pelvis.position, dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz) || 1e-3;
@@ -138,7 +145,52 @@ const Admin = {
     for (const h of [a, b]) { h.smooch = damp(h.smooch || 0, P.stage === 'close' && P.k > 0.6 ? 1 : 0, 5, dt); }
   },
   // equally tall: both lean in a little, so there is room between them
-  lean(h) { const P = h.pairing, up = h === P.a ? P.v : -P.v; return smoothstep(0, 1, P.k) * (0.07 + 0.11 * (1 - clamp(Math.abs(up) / 0.35, 0, 1)) + Math.max(0, up) * 0.42); },
+  // ------------------------------------------------------------ slap battle: they take turns; every slap swells and bruises the face more
+  updateSlap(P, dt) {
+    const { a, b } = P; P.t += dt;
+    for (const h of [a, b]) if (h.removed || h.headless || h.held) { this.end(P); return; }
+    const down = [a, b].filter(h => h.state !== 'active');
+    if (down.length) { if (P.stage === 'fight' && down.length === 1) { const w = down[0] === a ? b : a; toast(w.name + ' WINS the slap battle!  ' + (w.slapsGiven || 0) + ' slaps'); SFX.beep(null, 1320, 0.15); } this.end(P); return; }
+    const p = a.pelvis.position, q = b.pelvis.position, dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz) || 1e-3;
+    if (P.stage === 'walk') {
+      if (d < P.best - 0.05) { P.best = d; P.stuck = 0; } else if ((P.stuck += dt) > 5) { this.end(P, 'They cannot reach each other - something is in the way'); return; }
+      if (d < 1.05 && Math.abs(p.y - q.y) < 0.35) { P.stage = 'fight'; P.t = 0; a.ghost = b; b.ghost = a; P.ux = dx / d; P.uz = dz / d; P.sx = -P.uz; P.sz = P.ux; P.turn = Math.random() < 0.5 ? a : b; P.next = 1.1; P.round = 0; }
+      return;
+    }
+    P.k = Math.min(1, P.k + dt);
+    const atk = P.turn, vic = atk === a ? b : a, A = atk.action;
+    if (P.swing) {
+      if (A && A.name === 'slap') { if (!P.swing.hit && A.t > A.dur * 0.46) { P.swing.hit = true; if (d < 1.25) this.slapHit(vic, atk); else SFX.whoosh(atk.center(), 0.3, 0.5); } }
+      else { P.swing = null; P.turn = vic; P.next = rand(0.9, 1.7); }
+    } else if ((P.next -= dt) <= 0 && !atk.action && !atk.stumble && !vic.stumble && Math.abs(d - P.D) < 0.3) { if (atk.doAction('slap')) { P.swing = { hit: false }; P.round++; } }
+  },
+  slapHit(v, a) {
+    v.slapN = (v.slapN || 0) + 1; a.slapsGiven = (a.slapsGiven || 0) + 1;
+    const hd = a.heading, push = new V3(Math.cos(hd), 0, -Math.sin(hd)), fv = new V3(Math.sin(v.heading), 0, Math.cos(v.heading)), s = rand(2.6, 3.6) * (1 + Math.min(0.6, v.slapN * 0.04));
+    const hb = v.parts.head.body, w = new V3().crossVectors(fv, push).normalize().multiplyScalar(rand(5, 8));
+    hb.velocity.x += push.x * s; hb.velocity.y += 0.4; hb.velocity.z += push.z * s; hb.angularVelocity.x += w.x; hb.angularVelocity.y += w.y; hb.angularVelocity.z += w.z;
+    const nb = v.parts.neck && v.parts.neck.body; if (nb) { nb.velocity.x += push.x * s * 0.3; nb.velocity.z += push.z * s * 0.3; }
+    v.pain = Math.min(100, (v.pain || 0) + 12); v.consciousness -= rand(3, 7) + v.slapN * 0.9;
+    const hp = toT(hb.position); this.slapSound(hp, Math.min(1.4, 0.8 + v.slapN * 0.05));
+    if (v.slapN > 5 && Blood.enabled && Math.random() < 0.4) Blood.spray(hp.clone().addScaledVector(fv, 0.08).add(_am1.set(0, -0.05, 0)), push, push, 2, 0.25, false); // a split lip
+    this.swell(v);
+    if (v.slapN >= 6 && Math.random() < 0.11 * (v.slapN - 5)) { v.knockOut(); for (const t of v.partList) { t.body.velocity.x += push.x * 1.2; t.body.velocity.z += push.z * 1.2; } return; } // the slap that ends it
+    if (v.state === 'active' && v.consciousness > 0 && !v.action) v.doAction('flinch');
+  },
+  slapSound(p, k) {
+    try { if (!SFX.ok(true)) return; const d = SFX.out(p, 1.1 * k, 0.6); SFX.burst({ dest: d, type: 'bandpass', freq: rand(1900, 2600), Q: 0.7, dur: 0.07, gain: 1.3, attack: 0.001 }); SFX.burst({ dest: d, type: 'highpass', freq: 3500, dur: 0.035, gain: 0.7, attack: 0.001 }); SFX.burst({ dest: d, type: 'lowpass', freq: 500, dur: 0.06, gain: 0.7, attack: 0.002 }); } catch (e) { /* no sound */ }
+  },
+  // the face swells where it was hit: cheek first, then round the eye, the jaw and the lips (bind-space lumps, see uSw in blood.js)
+  swell(v) {
+    const U = v.blood && v.blood.U.uSw; if (!U) return;
+    if (!v._cheek) { const c = v.def.parts.head.pos, my = v.def.neckY + 0.04 * v.P.s, r = Wounds.meshRay(v, 'head', new V3(c.x + 0.3, my + 0.035, c.z + 0.12), new V3(-1, 0, -0.32).normalize()).in; v._cheek = r ? r.p.clone() : new V3(c.x + 0.06, my + 0.035, c.z + 0.07); }
+    const n = v.slapN, off = n <= 3 ? [0, 0, 0] : n <= 5 ? [-0.005, 0.034, -0.004] : n <= 7 ? [-0.002, -0.032, 0.004] : n <= 9 ? [-0.028, -0.022, 0.02] : [rand(-0.03, 0), rand(-0.035, 0.035), rand(0, 0.015)];
+    const at = v._cheek.clone().add(_am1.set(off[0] + rand(-0.006, 0.006), off[1] + rand(-0.006, 0.006), off[2])); let best = null, bd = 0.022;
+    for (const u of U.value) if (u.w > 0) { const dd = Math.hypot(u.x - at.x, u.y - at.y, u.z - at.z); if (dd < bd) { bd = dd; best = u; } }
+    if (!best) { best = U.value.find(u => u.w <= 0) || U.value.reduce((m, u) => (u.w < m.w ? u : m)); best.set(at.x, at.y, at.z, 0); }
+    best.w = Math.min(0.034, best.w + rand(0.006, 0.009));
+  },
+  lean(h) { const P = h.pairing; if (P.kind === 'slap') return 0; const up = h === P.a ? P.v : -P.v; return smoothstep(0, 1, P.k) * (0.07 + 0.11 * (1 - clamp(Math.abs(up) / 0.35, 0, 1)) + Math.max(0, up) * 0.42); },
 
   // ------------------------------------------------------------ markers
   heart(p) {

@@ -486,9 +486,9 @@ class Human {
 
   doAction(name) {
     if (this.state !== 'active') return false;
-    const dur = { punch: 0.6, kick: 0.85, wave: 2.6, jump: 1.3, cower: 3.0, flinch: 0.35 }[name] || 1;
+    const dur = { punch: 0.6, kick: 0.85, wave: 2.6, jump: 1.3, cower: 3.0, flinch: 0.35, slap: 0.95 }[name] || 1;
     this.action = { name, t: 0, dur, fired: false };
-    if (name === 'punch' || name === 'kick') SFX.whoosh(this.center(), 0.25, 0.3);
+    if (name === 'punch' || name === 'kick' || name === 'slap') SFX.whoosh(this.center(), 0.25, 0.3);
     return true;
   }
 
@@ -508,7 +508,7 @@ class Human {
         else this.supportOn = false;
       }
     }
-    if (A.name === 'kick' || A.name === 'punch') this.vDes.set(0, 0, 0);
+    if (A.name === 'kick' || A.name === 'punch' || A.name === 'slap') this.vDes.set(0, 0, 0);
     if (A.t >= A.dur) this.action = null;
   }
 
@@ -577,6 +577,14 @@ class Human {
         if (t < 0.15) { pj(o, 'shoulderR', 0.35, 0, 0.1); pj(o, 'elbowR', -2.0); pj(o, 'spine2', 0, -0.3); pj(o, 'shoulderL', -0.6, 0, 0.3); pj(o, 'elbowL', -1.6); }
         else if (t < 0.34) { pj(o, 'shoulderR', -1.5, 0.3, 0.15); pj(o, 'elbowR', -0.06); pj(o, 'wristR', 0); pj(o, 'spine2', 0, 0.38); pj(o, 'spine1', 0.1, 0.12); pj(o, 'shoulderL', -0.5, 0, 0.3); pj(o, 'elbowL', -1.7); }
         else { const k = smoothstep(0.34, 0.6, t); pj(o, 'shoulderR', lerp(-1.5, 0.03, k), 0, lerp(0.15, -0.07, k)); pj(o, 'elbowR', lerp(-0.06, -0.16, k)); pj(o, 'spine2', 0, lerp(0.38, 0, k)); }
+        break;
+      }
+      case 'slap': { // open right hand: wind up out to the side, swing flat across at face height, follow through
+        const T = t / A.dur; this.armBoost.R *= T < 0.6 ? 3.4 : 1.6;
+        if (T < 0.4) { const k = smoothstep(0, 0.3, T); pj(o, 'shoulderR', -0.3 * k, 0, -1.5 * k); pj(o, 'elbowR', -1.1 * k); pj(o, 'spine2', 0, -0.36 * k); pj(o, 'spine1', 0, -0.12 * k); } // hand up beside the head
+        else if (T < 0.6) { const k = smoothstep(0.4, 0.52, T); pj(o, 'shoulderR', lerp(-0.3, -1.45, k), lerp(0, 0.45, k), lerp(-1.5, 0.25, k)); pj(o, 'elbowR', lerp(-1.1, -0.1, k)); pj(o, 'spine2', 0, lerp(-0.36, 0.45, k)); pj(o, 'spine1', 0.05, lerp(-0.12, 0.16, k)); } // flat sweep across at face height
+        else { const k = smoothstep(0.6, 1, T); pj(o, 'shoulderR', lerp(-1.45, 0.03, k), lerp(0.45, 0, k), lerp(0.25, -0.07, k)); pj(o, 'elbowR', lerp(-0.1, -0.16, k)); pj(o, 'spine2', 0, lerp(0.45, 0, k)); }
+        pj(o, 'shoulderL', -0.35, 0, 0.25); pj(o, 'elbowL', -1.2); // the other hand up as a guard
         break;
       }
       case 'kick': {
